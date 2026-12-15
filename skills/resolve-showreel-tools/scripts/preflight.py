@@ -78,7 +78,7 @@ def main():
     code, out = run(["node", "--version"])
     row("node", code == 0, out.splitlines()[0] if code == 0 else "없음", "https://nodejs.org 에서 LTS 설치 또는 brew install node")
     code, out = run(["ffmpeg", "-hide_banner", "-filters"])
-    has_ff = code == 0
+    has_ff, filters = code == 0, out
     flt = {f: (f" {f} " in out) for f in ("loudnorm", "ebur128", "tmix", "freezedetect", "signalstats")}
     row("ffmpeg", has_ff and all(flt.values()), "필터 " + ", ".join(k for k, v in flt.items() if v) if has_ff else "없음", "brew install ffmpeg")
     chrome = Path("/Applications/Google Chrome.app").exists() or bool(shutil.which("google-chrome")) or bool(os.environ.get("REEL_CHROME_PATH"))
@@ -95,6 +95,12 @@ def main():
     row("한글 폰트(Pretendard)", True, "로컬 있음" if fonts else "없음 → new_project.py 가 내려받음")
     swift = bool(shutil.which("swiftc"))
     row("누끼(swiftc, macOS)", swift, "가능" if swift else "불가 — 인물 누끼 없이 진행", "xcode-select --install")
+    hdr = "macOS avconvert" if shutil.which("avconvert") else "ffmpeg zscale(색 미검증)" if " zscale " in filters else None
+    row("편집: HDR→SDR", bool(hdr), hdr or "불가. iPhone HDR 촬영본은 SDR 로 내보내 받는다")
+    x265 = " libx265 " in run(["ffmpeg", "-hide_banner", "-encoders"])[1]
+    row("편집: HEVC 사본(libx265)", x265, "가능" if x265 else "불가. 카톡용은 H.264 프로필로 만든다")
+    heic = bool(shutil.which("osascript"))
+    row("편집: HEIC 사진(osascript)", heic, "macOS ImageIO" if heic else "불가. HEIC 사진은 JPG 로 받는다")
     op55 = find_op55()
     version = op55_version(op55) if op55 else None
     banks = op55 is not None and run(["node", str(op55 / "setup.mjs"), "--check"])[0] == 0

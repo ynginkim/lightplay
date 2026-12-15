@@ -10,7 +10,7 @@
   eleven.py voices [--lang ko] [--library] [--q 검색어]   쓸 수 있는 보이스 목록 (--library: 공개 라이브러리 검색)
   eleven.py tts "텍스트" out.mp3 [--voice ID] [--model eleven_multilingual_v2] [--stability .45] [--similarity .8]
                 [--style .4] [--speed 1.0] [--seed N] [--timestamps]
-  eleven.py stt audio.mp3 [--lang kor] [--json out.json]          Scribe 받아쓰기
+  eleven.py stt audio.mp3 [--lang kor] [--json out.json]          Scribe 받아쓰기(영상이면 소리만 뽑아 올린다)
   eleven.py sfx "prompt" out.mp3 [--dur 2.0] [--influence 0.5] [--loop]
   eleven.py sfx-kit <outdir> --names impact,whoosh,riser [--presets presets.json]   프리셋 효과음 일괄(없는 것만)
   eleven.py music out.mp3 (--plan plan.json | --prompt "..." --length 60) [--model music_v1] [--seed N]
@@ -23,6 +23,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -160,13 +161,29 @@ def tts(text, out, voice=DEFAULT_VOICE, model=DEFAULT_MODEL, settings=None, seed
     return None
 
 
+def sound_only(path, work):
+    """The file to upload: the first audio stream as mono 16 kHz FLAC without metadata when path also has
+    pictures, so a phone video's frames and location never leave the computer. Otherwise path itself."""
+    kinds = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0",
+                            str(path)], capture_output=True, text=True).stdout.split()
+    if "video" not in kinds:
+        return Path(path)
+    out = Path(work) / (Path(path).stem + ".flac")
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(path), "-map", "0:a:0", "-vn", "-map_metadata", "-1",
+                        "-ac", "1", "-ar", "16000", str(out)], capture_output=True, text=True)
+    if r.returncode:
+        raise ElevenError(f"소리를 뽑지 못했다: {path}\n{r.stderr[-800:]}", 1)
+    return out
+
+
 def stt(path, lang="kor", words=True, model="scribe_v1"):
-    form = {"model_id": model, "file": f"@{path}"}
-    if lang:
-        form["language_code"] = lang
-    if words:
-        form["timestamps_granularity"] = "word"
-    return json.loads(request("POST", "/v1/speech-to-text", form=form, timeout=300))
+    with tempfile.TemporaryDirectory(prefix="stt-") as work:
+        form = {"model_id": model, "file": f"@{sound_only(path, work)}"}
+        if lang:
+            form["language_code"] = lang
+        if words:
+            form["timestamps_granularity"] = "word"
+        return json.loads(request("POST", "/v1/speech-to-text", form=form, timeout=300))
 
 
 def sfx(text, out, dur=None, influence=0.5, loop=False, fmt="mp3_44100_128"):
@@ -281,6 +298,8 @@ def cmd_tts(a):
 
 
 def cmd_stt(a):
+    if a.json:
+        Path(a.json).parent.mkdir(parents=True, exist_ok=True)
     d = stt(a.file, lang=a.lang)
     if a.json:
         Path(a.json).write_text(json.dumps(d, ensure_ascii=False, indent=1))

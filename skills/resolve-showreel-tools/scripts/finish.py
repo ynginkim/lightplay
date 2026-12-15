@@ -3,7 +3,7 @@
 
 사용법
   finish.py --video out/video.mp4 --audio audio/mix.wav --name "홍길동_쇼릴_60s" [--outdir out]
-            [--poster 57.5] [--timeline timeline.json] [--no-web]
+            [--poster 57.5] [--timeline timeline.json] [--no-web] [--lufs -14]
 
 만드는 것 (outdir 아래)
   <name>.mp4          마스터: 영상은 그대로 복사(재인코딩 없음), AAC 320k 48kHz, faststart, BT.709 태그
@@ -11,6 +11,7 @@
   <name>_포스터.jpg    --poster 초의 프레임(기본: 끝에서 1.5초 전 = 보통 엔드카드)
   <name>.srt          --timeline 이 있고 나레이션이 있으면 자막 파일(번인 자막과 같은 데이터)
 마지막에 ffprobe·ebur128 로 규격을 검증해 표로 보여 준다(yuv420p·tv 범위·프레임 수·LUFS·true peak).
+--lufs 는 판정 목표다(기본 -14, 상영 프로필은 -16). 음량을 바꾸지는 않는다. 음량은 믹스에서 맞춘다.
 오디오만 고쳤다면 영상을 다시 렌더하지 말고 이 스크립트만 다시 돌리면 된다.
 """
 import argparse
@@ -40,7 +41,7 @@ def loud(path):
     r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128=peak=true", "-f", "null", "-"],
                        capture_output=True, text=True).stderr
     s = r[r.rfind("Summary:"):]
-    g = lambda k: float(re.search(k + r":\s+(-?[\d.]+)", s).group(1)) if re.search(k + r":\s+(-?[\d.]+)", s) else None
+    g = lambda k: float(m.group(1)) if (m := re.search(k + r":\s+(-?inf|-?[\d.]+)", s)) else None
     return g("I"), g("LRA"), g("Peak")
 
 
@@ -60,6 +61,7 @@ def main():
     ap.add_argument("--poster", type=float)
     ap.add_argument("--timeline")
     ap.add_argument("--no-web", action="store_true")
+    ap.add_argument("--lufs", type=float, default=-14.0, help="판정 목표 음량(기본 -14)")
     a = ap.parse_args()
     od = Path(a.outdir)
     od.mkdir(parents=True, exist_ok=True)
@@ -74,6 +76,7 @@ def main():
     cmd += ["-c:v", "copy", *bsf, "-t", f"{vdur:.3f}", "-movflags", "+faststart", str(master)]
     run(cmd)
     outs = [master]
+    peak_cut = {}
     if not a.no_web:
         web = od / f"{a.name}_공유용.mp4"
         cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(master)]
@@ -97,6 +100,7 @@ def main():
                 run(["ffmpeg", "-v", "error", "-y", "-i", str(web), "-i", a.audio, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
                      "-af", f"volume={gain:.2f}dB", "-c:a", "aac", "-b:a", "192k", "-t", f"{vdur:.3f}", "-movflags", "+faststart", str(tmp)])
                 tmp.replace(web)
+            peak_cut[web] = -gain
         outs.append(web)
     pt = a.poster if a.poster is not None else max(0, vdur - 1.5)
     poster = od / f"{a.name}_포스터.jpg"
@@ -131,9 +135,11 @@ def main():
             flags = []
             if v.get("pix_fmt") != "yuv420p" or v.get("color_range") not in ("tv", None):
                 flags.append("색 범위(yuv420p/tv 아님)")
-            if au and I is not None and not (-15.5 <= I <= -12.5):
-                flags.append(f"음량 {I} LUFS(목표 -14)")
-            if au and TP is not None and TP > -0.9:
+            if peak_cut.get(f):
+                spec += f" (피크 때문에 소리를 {peak_cut[f]:.1f}dB 낮춤)"
+            if au and I is not None and not (a.lufs - 1 <= I <= a.lufs + 1):
+                flags.append(f"음량 {I} LUFS(목표 {a.lufs:g}±1)")
+            if au and TP is not None and TP > -1.0:
                 flags.append(f"피크 {TP}dBFS(목표 ≤ -1)")
             if flags:
                 ok = False

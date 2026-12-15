@@ -29,6 +29,7 @@ FIXTURE = {
     "audio/music/music.wav": KEEP,
     "audio/music/for_timeline.wav": KEEP,
     "audio/music/alt.wav": KEEP,
+    "audio/music/current.wav": KEEP,
     "audio/music/music_54s.wav": KEEP,
     "audio/music/score.mjs": KEEP,
     "audio/music/analysis.json": KEEP,
@@ -38,6 +39,9 @@ FIXTURE = {
     "qa/critique_01.md": KEEP,
     "reel/scene.js": KEEP,
     "assets/photo.png": KEEP,
+    "edit/render.py": KEEP,
+    "edit/edl.json": KEEP,
+    "edit/subs.png": KEEP,
     "제작노트.md": KEEP,
     "script.json": KEEP,
     "timeline_ko.json": KEEP,
@@ -53,6 +57,12 @@ FIXTURE = {
     "audio/music/take_stem.wav": FOLLOWUP,
     "audio/vo_raw/ko.m4a": FOLLOWUP,
     "audio/vo/raw/en.m4a": FOLLOWUP,
+    "edit/build/final/s01.0123abcd4567.mov": FOLLOWUP,
+    "edit/build/subs_png/0a1b.png": FOLLOWUP,
+    "edit/build/mix_premaster.wav": FOLLOWUP,
+    "edit/B/build/final/s01.89abcdef0123.mov": FOLLOWUP,
+    "edit/build/mix.wav": KEEP,
+    "edit/B/build/mix.wav": KEEP,
 
     "out/draft1.mp4": DISCARD,
     "out/chk_s02.mp4": DISCARD,
@@ -78,6 +88,7 @@ DOCS = {
     "timeline_ko.json": {"music": {"file": "audio/music/for_timeline.wav"}},
     "versions/54s/script.json": {"music": {"file": "audio/music/music.wav"}},
     "versions/alt/script.json": {"music": {"file": "audio/music/alt.wav"}},
+    "edit/edl.json": {"fps": 30, "music": {"file": "audio/music/current.wav"}, "segments": []},
 }
 
 

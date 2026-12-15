@@ -2,7 +2,7 @@
   "schema_version": 1,
   "language": "ko",
   "entry_policy": {
-    "showreel-mode": true
+    "video-mode": true
   },
   "adapters": [
     {
@@ -10,6 +10,9 @@
       "consumers": [
         "plan-video",
         "prepare-video-audio",
+        "prepare-footage",
+        "edit-footage",
+        "generate-clips",
         "build-video-scenes",
         "critique-video",
         "deliver-video"
@@ -26,7 +29,9 @@
       ".claude/skills/showreel",
       "tools/sync.sh",
       "op55 스킬을 불러",
-      "$O/../SKILL.md"
+      "$O/../SKILL.md",
+      ".claude/skills/edit-footage",
+      "showreel-mode"
     ],
     "exceptions": {},
     "transitions": {}
@@ -51,9 +56,9 @@
       "skills/resolve-showreel-tools/assets",
       "skills/resolve-showreel-tools/references/contract.md",
       "skills/resolve-showreel-tools/scripts",
-      "skills/showreel-mode/SKILL.md",
-      "skills/showreel-mode/playbooks/create-video.md",
-      "skills/showreel-mode/playbooks/revise-video.md",
+      "skills/video-mode/SKILL.md",
+      "skills/video-mode/playbooks/motion-video.md",
+      "skills/video-mode/playbooks/revise-video.md",
       "skills/prepare-video-audio/references/music.md",
       "skills/prepare-video-audio/references/elevenlabs-music.md"
     ],
