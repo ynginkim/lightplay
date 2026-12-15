@@ -1,0 +1,6 @@
+interface:
+  display_name: "generate-clips"
+  short_description: "비용 승인 뒤 생성형 비디오로 장면 클립을 만들고 이어지게 고릅니다"
+  default_prompt: "$generate-clips를 사용해 이 장면 목록의 생성 클립을 만들어 주세요."
+policy:
+  allow_implicit_invocation: false

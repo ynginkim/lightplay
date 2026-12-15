@@ -4,6 +4,19 @@ Changes are grouped using [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ## [Unreleased]
 
+### Changed (breaking)
+- 범위를 모션그래픽에서 영상 제작 전체로 넓혔다. mode 이름을 `showreel-mode`에서 `video-mode`로, `create-video` playbook을 `motion-video`로 바꾼다. 0.1.x를 쓰던 작업 폴더는 새 버전을 설치한 뒤 `npx skills@1.7.4 remove showreel-mode`로 옛 mode를 지운다. adapter 이름 `resolve-showreel-tools`는 그대로다.
+
+### Added
+- `edit-video` playbook: 촬영본·사진·생성 클립이 구성과 시간축을 정하는 새 영상(릴레이, 행사 기록, 축가·추모 몽타주, 인터뷰 컷 편집). 말 갈래(받아쓰기 시각)와 음악 갈래(박 격자와 가사 타이밍), 촬영 전 콘티에서 멈추는 분기를 둔다.
+- `prepare-footage`: 재료 목록(`footage.py probe`, 회전·HDR·색 범위·촬영일), HDR→SDR(`avconvert`, ffmpeg 톤매핑), HEIC·EXIF 회전 정규화, 재료 시트, 받아쓰기 경로, 생성 클립 규격 맞춤(`footage.py conform`).
+- `edit-footage`: 편집 목록(`edit/edl.json`)과 자막 파일, 점프컷·음악 칸 기준, 스토리보드 시트, 자막·카드, 구간 렌더(`segcache.py`), 편집 믹스. 2분 영상에서 처음 렌더 186초 → 87초, 자막 한 줄 수정 85초 → 13초로 잰 기록을 함께 둔다.
+- `generate-clips`: 생성형 비디오 경로(Google Flow 브라우저, Gemini API는 미확인), 마지막 프레임을 이어 쓰는 사슬 설계, 프롬프트 규칙, 변형 고르기와 생성 기록. 실존 인물의 얼굴·목소리·입모양은 생성하지 않는다.
+- adapter `segcache.py`의 잇기 전 검사(`check_joinable`): 구간마다 코덱·크기·색 범위·프레임레이트가 다르면 잇지 않고 어느 구간인지 알린다. 해시 규칙은 그대로다.
+- adapter `share_copy.py`와 납품 프로필(온라인 −14 LUFS, 상영 −16 LUFS·12 Mbps, 카톡 H.264 1650k·HEVC 780k). `finish.py`·`qa_check.py`에 `--lufs`를 더한다.
+- `cleanup.py`가 편집 구간 캐시(`edit/build/`)를 후속 작업용 후보로 분류한다.
+- plan-video에 편집 영상 요청 읽기, 장르 기준표, 레퍼런스 다루기를, prepare-video-audio에 사용자가 준 음원 분석을, critique-video에 편집 점검을, deliver-video에 편집 영상 마감을 더한다. revise-video의 무효화 표에 편집·생성 클립 행을 더한다.
+
 ### Changed
 - 저장소를 public으로 전환했다(2026-11-26). 비공개 작업 폴더를 인용하는 dry-run 판정 원문(`docs/dryrun/`)을 빼고, 비공개를 전제한 문장을 고쳤다(#15). playwright-core를 1.65.1로 올렸다(#13). GitHub 경로 설치를 확인했다.
 

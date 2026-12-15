@@ -2,14 +2,16 @@
 """완성 영상 자동 검수 → qa/qa_report.md + 간격 콘택트 시트. 시트는 반드시 Read 로 직접 열어 본다.
 
 사용법
-  qa_check.py out/<name>.mp4 [--timeline timeline.json] [--script script.json] [--stt] [--qa qa]
+  qa_check.py out/<name>.mp4 [--timeline timeline.json] [--script script.json] [--stt] [--qa qa] [--lufs -14] [--edit]
 
 검사 항목
   규격     해상도·fps·프레임 수·길이·pix_fmt(yuv420p)·color_range(tv)·오디오 유무
-  음량     Integrated -14±1 LUFS, true peak ≤ -1 dBFS, LRA
+  음량     Integrated 목표±1 LUFS(--lufs, 기본 -14. 상영 프로필 -16), true peak ≤ -1 dBFS, LRA
   화면     빈 어두운 구간(평균 휘도<12 이고 밝은 요소도 없는 프레임이 0.5초 이상 — 의도한 암전이면 무시),
            섬광(화면 10% 이상이 밝기 0.1 넘게 오르내리는 변화가 1초에 3회 초과), 하얗게 날아간 프레임
   움직임   멈춘 화면 비율·1초 넘는 멈춤·큰 움직임(motion_check.py). 그레인이 있어도 멈춤을 잡는다
+           --edit(촬영본·사진 편집 영상): 이 기준은 모션그래픽용이라 "고칠 것" 대신 "확인할 것"에 적는다.
+           사진·인터뷰 구간의 멈춤은 정상이고, 촬영본 구간이 멈췄으면 재료가 짧거나 구간 길이가 틀린 것이다
   나레이션 --stt: 완성 믹스를 Scribe 로 받아써서 줄마다 기대 문장과 비교(음악·효과음에 묻힌 줄을 찾는다).
            한 번 틀린 줄은 STT 의 변덕일 수 있으니 한 번 더 돌려 두 번 다 틀릴 때만 고친다.
   시트     길이에 맞춰 0.5~3초 간격 콘택트 시트(qa/final_sheet*.png)
@@ -36,12 +38,14 @@ def main():
     ap.add_argument("--script")
     ap.add_argument("--stt", action="store_true")
     ap.add_argument("--qa", default=None)
+    ap.add_argument("--lufs", type=float, default=-14.0, help="목표 음량(기본 -14)")
+    ap.add_argument("--edit", action="store_true", help="편집 영상: 움직임 기준을 고칠 것 대신 확인할 것으로")
     a = ap.parse_args()
     vid = Path(a.video).resolve()
     proj = vid.parent.parent if vid.parent.name == "out" else vid.parent
     qa = Path(a.qa) if a.qa else proj / "qa"
     qa.mkdir(parents=True, exist_ok=True)
-    rep, issues = [], []
+    rep, issues, checks = [], [], []
 
     # 규격
     d = json.loads(sh(["ffprobe", "-v", "error", "-count_frames", "-show_entries",
@@ -68,8 +72,8 @@ def main():
         g = lambda k: float(re.search(k + r":\s+(-?[\d.]+)", s).group(1))
         I, LRA, TP = g("I"), g("LRA"), g("Peak")
         rep.append(f"- 음량: I {I} LUFS · LRA {LRA} · true peak {TP} dBFS")
-        if not -15 <= I <= -13:
-            issues.append(f"음량 {I} LUFS — 목표 -14±1 (mix.py 로 다시 마스터링)")
+        if not a.lufs - 1 <= I <= a.lufs + 1:
+            issues.append(f"음량 {I} LUFS — 목표 {a.lufs:g}±1 (믹스를 다시 마스터링)")
         if TP > -1.0:
             issues.append(f"true peak {TP} dBFS — -1 이하로(mix.py 기본 --tp -2.0 으로 다시 마스터링 → finish.py)")
 
@@ -148,7 +152,7 @@ def main():
         for s0, s1 in mm["still_runs"]:
             if x.startswith(f"{s0:.1f}~") and motion_check.scene_at(tl_json, s0):
                 x += f" [장면 {motion_check.scene_at(tl_json, s0)}]"
-        issues.append(x)
+        (checks if a.edit else issues).append(x)
 
     # STT
     if a.stt and au and a.timeline:
@@ -177,7 +181,11 @@ def main():
     sheets = [x for x in cs.stdout.split() if x.endswith(".png")]
     rep.append(f"- 콘택트 시트({step}초 간격): " + ", ".join(sheets))
 
-    md = [f"# 자동 검수 — {vid.name}", "", *rep, "", "## 고칠 것" if issues else "## 자동 검사 통과", *[f"- [ ] {x}" for x in issues],
+    md = [f"# 자동 검수 — {vid.name}", "", *rep, "", "## 고칠 것" if issues else "## 자동 검사 통과", *[f"- [ ] {x}" for x in issues]]
+    if checks:
+        md += ["", "## 확인할 것(편집 영상: 사진·인터뷰 구간의 멈춤은 정상. 촬영본 구간이 멈췄으면 재료 길이와 편집 목록을 본다)",
+               *[f"- [ ] {x}" for x in checks]]
+    md += [
           "", "## 사람이 볼 것(자동 검사로 못 잡음)",
           "- [ ] 시트에서: 글자 잘림·겹침, 자막과 그래픽 겹침, 빈 화면, 장면 누수, 한글 폰트 대체(기본 고딕), 오탈자·숫자",
           "- [ ] 첫 3초의 훅, 컷이 음악 히트에 맞는지, 엔드카드·CTA 가 충분히 크고 오래 보이는지",

@@ -23,6 +23,17 @@
 
 다른 주제(제품 소개, 행사 홍보, 인물 프로필)에 이 문장이 붙어 오면 주제는 요청대로 따르고, 만드는 기준은 위 표를 따른다. 이 문장이 없는 요청에도 "놀라운·역동적인·한글버전·전력을 다해요" 기준은 그대로 적용한다. "구간마다 다른 프로젝트처럼 보인다"는 기준은 작업 모음 형식(쇼릴)일 때 적용한다. 브랜드·교육 영상처럼 한 작품으로 보여야 하는 영상은 한 영상 안의 일관성을 먼저 지키고, 매체와 움직임으로 장면을 나눈다.
 
+### 편집 영상의 결과물 기준
+
+촬영본·사진·생성 클립이 구성과 시간축을 정하는 영상(`edit-video`)은 위 표 대신 아래 기준을 쓴다. 위 표의 "놀라운", "한글버전" 기준은 타이틀·카드처럼 코드로 만드는 화면에만 적용한다.
+
+| 요구 | 결과물에서 확인할 것 |
+| --- | --- |
+| 사용자의 재료와 사실을 지킨다 | 사용자가 고른 장면·순서가 그대로다. 인물 이름·관계·날짜·햇수가 사용자가 준 사실과 같다. 실존 인물의 얼굴·목소리·입모양을 생성으로 바꾸지 않았다 |
+| 시간축에 맞는다 | 말 갈래는 말을 지우지 않고 쉼만 줄였다. 음악 갈래는 컷이 박 격자와 가사 타이밍에 맞는다 |
+| 읽히고 들린다 | 자막이 그 말이 나오는 동안 뜨고 장면을 넘지 않는다. 상영 장소의 화면 크기에서 읽힌다. 말이 배경음에 묻히지 않는다 |
+| 이음이 보이지 않는다 | 컷 경계에 빈 프레임·색 튐·소리 튐이 없다. 생성 클립과 촬영본의 이음에서 사물·배치·조명이 이어진다 |
+
 ## 기술 기본값
 
 원본 `SKILL.md:33-44`. 요청에 없는 항목은 아래 값으로 진행한다. 사용자가 정한 값과 작업 폴더의 프로젝트 정책이 먼저다.
@@ -34,7 +45,7 @@
 | 음악 | [op55](https://github.com/ynginkim/op55)가 기본이다. 선택한 ElevenLabs Music은 BYOK로 쓰고, 둘 다 실패하거나 사용 불가하면 내장 합성을 쓴다. 선택 기준은 `../prepare-video-audio/references/music.md` |
 | 이미지 | 콘셉트에 필요할 때만 codex-image로 생성한다. 실존 인물의 얼굴은 생성하지 않고 실제 사진만 쓴다 |
 | 산출물 | 마스터 MP4, 공유용 MP4, 포스터 JPG, 자막 SRT(나레이션이 있을 때), 제작노트 |
-| 음량 | -14 LUFS. `mix.py`가 true peak -2.0 dBTP로 마스터링하고, 검수 기준은 -1.0 dBTP 이하다 |
+| 음량 | -14 LUFS. `mix.py`가 true peak -2.0 dBTP로 마스터링하고, 검수 기준은 -1.0 dBTP 이하다. 상영 장소에서 트는 영상은 아래 "납품 프로필"의 상영 값을 쓴다 |
 
 ## 작업 위치
 
@@ -60,6 +71,36 @@
 | `out/video.mp4`, `audio/mix.wav` | `render.mjs`, `mix.py` | `finish.py` |
 | `out/<제목>_<길이>s*` | `finish.py` | `qa_check.py`, 납품 |
 | `qa/critique_NN.md`, `qa/qa_report.md`, `qa/final_sheet*.png` | critique-video, `qa_check.py` | 납품 판정 |
+
+## 편집 프로젝트 파일
+
+촬영본·사진·생성 클립을 이어 붙이는 영상(`edit-video`)은 `new_project.py`의 폴더에 아래를 더한다. 장면 코드(`reel/`)는 타이틀·카드를 엔진으로 만들 때만 쓴다.
+
+| 파일 | 만드는 쪽 | 쓰는 쪽 |
+| --- | --- | --- |
+| `footage/manifest.json` | prepare-footage(`footage.py probe`) | edit-footage, 재료 시트, 정리 |
+| `footage/norm/` | prepare-footage(`footage.py normalize`, `conform`) | edit-footage. 원본이 지워지면 이 사본이 정본이다 |
+| `stt/*.stt.json` | prepare-footage(받아쓰기) | edit-footage(점프컷·자막 시각), critique-video(대조) |
+| `audio/*_analysis.json` | prepare-video-audio(`music_tools.py analyze`) | edit-footage(박 격자) |
+| `gen/prompts.md`, `gen/takes.md`, `gen/outputs/`, `gen/sheet.jpg` | generate-clips | prepare-footage(맞춤), 제작노트 |
+| `edit/edl.json`, `edit/subtitles.json` | edit-footage | 프로젝트 `edit/render.py`, critique-video |
+| `edit/render.py`와 그림 모듈 | edit-footage(프로젝트마다 작성, `segcache.py`를 불러 씀) | 다시 렌더 |
+| `edit/build/` | 구간 렌더(구간 캐시, 자막 그림, 잇기, 믹스) | deliver-video. 정리 때 "후속 작업용" |
+
+기본 형식은 아래와 같고, 프로젝트가 필요한 필드를 더해도 된다. `edl.json`의 구간 하나는 `{id, kind: shot|photo|generated|card, src, in, out, frames, gain_db, note}`다. `src`는 manifest의 `id`나 프로젝트 기준 경로, `in`·`out`은 원본 클립 기준 초, `frames`는 이 구간이 차지할 프레임 수다. `subtitles.json`의 줄은 `{seg, t0, t1, text, style}`이고 `t0`·`t1`은 그 구간 원본 기준 초다.
+
+## 납품 프로필
+
+마스터 하나에서 용도별 사본을 만든다. 절차는 deliver-video, 명령은 `share_copy.py`와 `finish.py`다.
+
+| 프로필 | 음량 | 영상 | 근거 |
+| --- | --- | --- | --- |
+| 온라인 기본 | -14 LUFS, true peak -1.0 dBTP 이하 | 마스터(장면 렌더 crf17 또는 구간 렌더 x264 slow crf17)와 `finish.py`의 공유용 | 현행 계약 |
+| 상영(예배당·예식장) | -16 LUFS, true peak -2.0 dBTP 안팎 | H.264 High 4.1, 2패스 12000k, AAC 256k(`share_copy.py --profile screen`) | 2026-12 편집 영상 두 편의 납품값. 현장에서 틀어 본 결과로 조정한다 |
+| 카톡 공유 | 마스터와 같음 | H.264 High 4.1 2패스 1650k, AAC 128k(1/5, SSIM 0.978) 또는 HEVC 780k(1/10, SSIM 0.972). H.264를 780k까지 낮추면 체크무늬가 뭉개진다(SSIM 0.956) | 2분 1080p 편집 영상, 카톡 재생 확인 |
+| README·웹 짧은 사본 | 마스터보다 1dB 낮게 넣고 피크 확인 | 10MB 미만 2패스(deliver-video "README·GitHub용 사본") | README 사례 |
+
+상영 프로필이면 믹스를 -16 LUFS로 맞추고 `finish.py`와 `qa_check.py`에 `--lufs -16`을 준다. 카톡 사본의 비트레이트는 영상 길이에 따라 `--kbps`로 바꾼다(3분 35초 영상은 4000k로 110MB였다).
 
 ## 음악 경계
 

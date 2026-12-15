@@ -1,0 +1,6 @@
+interface:
+  display_name: "video-mode"
+  short_description: "모션그래픽·편집 영상·생성 클립 영상을 기획부터 납품까지 만들고 고칩니다"
+  default_prompt: "$video-mode로 요청한 영상을 만들어 주세요."
+policy:
+  allow_implicit_invocation: true

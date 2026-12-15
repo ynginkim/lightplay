@@ -10,7 +10,7 @@
 
 파일은 세 갈래 중 하나다.
   남긴다          납품본, 최종 믹스, 영상이 쓰는 음악, 최종 시트, 그 밖의 모든 것. 목록에 나오지 않는다.
-  후속 작업용     나레이션·음악만 고쳐 다시 마감할 때 쓰는 것(무음 렌더, 렌더 조각, 음악 스템, 녹음 원본). --followup 이 있어야 옮긴다.
+  후속 작업용     나레이션·음악만 고쳐 다시 마감할 때 쓰는 것(무음 렌더, 렌더 조각, 편집 구간 캐시, 음악 스템, 녹음 원본). --followup 이 있어야 옮긴다.
   다시 안 쓸 것   초안, 점검 영상, 믹스 스템, 시험 믹스, 안 쓴 음악 테이크, 검수 스틸. --apply 가 옮긴다.
 
 납품본(out/ 의 *_포스터.jpg 와 이름이 같은 파일)이 없으면 아무것도 하지 않는다(--force 로 무시).
@@ -31,7 +31,7 @@ IMAGE = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 POSTER = "_포스터.jpg"
 MIX_STEMS = ("_premaster.wav", "_vo.wav", "_bed.wav")
 PIECE_DIRS = (".pieces", ".parts")
-TOP_DIRS = ("out", "audio", "qa")
+TOP_DIRS = ("out", "audio", "qa", "edit")
 LIST_LIMIT = 10
 
 KEEP, FOLLOWUP, DISCARD = "keep", "followup", "discard"
@@ -86,6 +86,8 @@ RULES = [
          top_dir(lambda d: d.as_posix() == "audio/music/dbg/stems")),
     Rule(FOLLOWUP, "녹음 원본", lambda p, c: is_raw_recording(p),
          top_dir(lambda d: d.as_posix() in ("audio/vo_raw", "audio/vo/raw"))),
+    Rule(FOLLOWUP, "편집 구간 캐시(edit/build, 다시 렌더할 때 바뀐 구간만 만든다)", lambda p, c: under(p, "edit", "build"),
+         top_dir(lambda d: d.as_posix() == "edit/build")),
     Rule(DISCARD, "out 초안·점검 영상", lambda p, c: under(p, "out") and is_ext(p, MEDIA)),
     Rule(DISCARD, "audio 믹스 스템(mix.py 가 매번 새로 씀)", lambda p, c: is_mix_stem(p)),
     Rule(DISCARD, "audio/music 시험 믹스(verify)", lambda p, c: under(p, "audio", "music", "verify") and is_ext(p, AUDIO)),
@@ -94,7 +96,7 @@ RULES = [
     Rule(DISCARD, "audio/music 안 쓴 테이크", lambda p, c: under(p, "audio", "music") and is_ext(p, AUDIO)),
     Rule(DISCARD, "qa 스틸·시트·클립", lambda p, c: under(p, "qa") and is_ext(p, MEDIA | AUDIO | IMAGE)),
     Rule(DISCARD, "x264 2패스 임시 파일(*.mbtree)", lambda p, c: p.suffix == ".mbtree"),
-    Rule(KEEP, "그대로 둔다(최종 믹스 audio/mix*.wav, reel, assets, audio/vo·sfx, 문서, json 등)", lambda p, c: True),
+    Rule(KEEP, "그대로 둔다(최종 믹스 audio/mix*.wav, reel, assets, audio/vo·sfx, edit 스크립트·편집 목록, 문서, json 등)", lambda p, c: True),
 ]
 
 Item = namedtuple("Item", "rule rel size")

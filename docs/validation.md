@@ -62,6 +62,23 @@
 | 4. revise-video 진입 확인 방법 | 반영 | 재렌더 전에 파일 존재·경로 한정 Git 상태·index diff·현재 엔진과의 cmp·제작노트를 확인한다. 상태가 불명확해도 복원 분기로 들어간다 |
 | 5. 보관 폴더의 커밋 혼입 | 반영 | 복원 뒤 Git 상태는 처음과 같은 세 경로로 한정한다. `.restore/`를 프로젝트 커밋에 넣지 않도록 명시했다 |
 
+## 영상 제작으로 넓힘(2026-12-15)
+
+`video-mode` 브랜치에서 확인한 것이다. 실제 새 편집 영상은 만들지 않았고, 두 편집 영상(릴레이, 축가)의 재료 일부로 임시 폴더에서 시험했다.
+
+| 검사 | 결과 | 근거와 한계 |
+| --- | --- | --- |
+| 구조 | PASS | `check.py` 오류·경고 0(13 skills, playbook 3, leaf 9), `selftest.py` 49개, `test_music.py` 26개, `test_cleanup.py` 13개(편집 구간 캐시 분류 포함) |
+| 설치 | PASS(로컬 경로) | `install_smoke.py`로 13개 설치, playbook·참조 270개 열람 |
+| 재료 목록 | PASS | 축가 재료 168개를 2.8초에 읽음. 회전 26, 풀레인지 3, 촬영일 없음 33. ffprobe 8.1은 회전을 `stream_side_data=rotation`으로만 내줘서 고쳤다 |
+| 정규화 | PASS(합성 HDR) | HLG 시험 클립을 `avconvert`로 SDR bt709로, HEIC를 ImageIO로 회전 적용해 바꿨다. 실제 HDR 촬영본은 두 프로젝트에 없었다 |
+| 생성 클립 맞춤 | PASS | Flow 클립(1280×720, 24fps, sRGB 태그)을 1920×1080 30fps bt709 240프레임으로 |
+| 편집 fixture | PASS | 구간 5개(촬영본, 세로 촬영본, 풀레인지, 사진, 생성 클립)와 자막 2줄. 풀레인지 구간을 일부러 틀리게 만들면 잇기 전 검사가 그 구간과 항목을 적고 멈췄다. 고친 뒤 그 구간만 다시 만들고 363프레임을 정확히 이었다. 스토리보드·재료 시트·컷 시트를 열어 봤다 |
+| fixture가 찾은 문제 | 고침 | (1) ffmpeg 8.1은 인코더의 `-color_trc` 같은 옵션보다 프레임 태그를 따라 사진·생성 클립 구간의 태그가 달랐다. `segcache.SDR_TAIL`과 `footage.py conform`의 `setparams`로 고쳤다. (2) 렌더 스크립트에 `__main__` 보호가 없으면 자막 그림 병렬 처리가 `BrokenProcessPool`로 끝났다. 문서 예시를 고쳤다. (3) 자동 검수의 움직임 기준이 사진 구간을 "고칠 것"으로 올렸다. `qa_check.py --edit`을 더했다 |
+| 마감과 사본 | PASS | `finish.py --lufs -16`과 `qa_check.py --lufs -16`이 −16 LUFS를 통과로 판정. `share_copy.py` 세 프로필의 규격(상영 High 4.1, 카톡 High 4.1, HEVC hvc1), 음량, SSIM 확인. 카톡 프로필은 실제 공유본과 같게 레벨 4.1로 고정했다 |
+| 구간 캐시 호환 | PASS | `_signature`, `encode_segment`, `VENC_*`, `COLOR`, `AENC_SEG`가 작업 폴더의 원본과 같다. 기존 프로젝트의 캐시 이름이 바뀌지 않는다 |
+| 사람 판정 | unverified | 새 playbook으로 만든 편집 영상의 전체 시청·청취, 카톡 사본의 실제 기기 재생, 새 세션에서 `video-mode` 진입 |
+
 ## 하지 않은 것
 
 - 실제 영상·음악 제작, 렌더, TTS·효과음·이미지 생성, 도메인 스크립트 실행(인계 금지선).

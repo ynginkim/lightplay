@@ -1,10 +1,10 @@
 ---
 name: resolve-showreel-tools
-description: "showreel 스크립트·엔진 자원의 실제 경로(S)와 op55 경로(O)를 확인하고, 환경 점검·새 프로젝트·옛 프로젝트 복원 명령과 공유 계약을 제공하는 도메인 adapter."
+description: "영상 제작 스크립트·엔진 자원의 실제 경로(S)와 op55 경로(O)를 확인하고, 환경 점검·새 프로젝트·옛 프로젝트 복원 명령, 편집·받아쓰기·생성 도구 경로와 공유 계약을 제공하는 도메인 adapter."
 disable-model-invocation: true
 ---
 
-# showreel 도구 경로와 공유 계약
+# 영상 제작 도구 경로와 공유 계약
 
 입력은 작업 폴더와(있으면) 프로젝트 폴더다. 결과는 `S`·`O`의 실제 절대 경로, 환경 점검의 "쓸 수 있는 경로"와 없는 도구의 설치 안내, 만든 프로젝트 경로 또는 복원 결과다. 다른 leaf는 제목 바로 아래에서 이 파일을 읽고 여기서 정한 경로로 명령을 실행한다. 이 skill은 렌더·유료 호출·삭제를 하지 않는다.
 
@@ -81,7 +81,26 @@ python3 $S/new_project.py <프로젝트> --ratio 16:9 --duration 60 [--fonts "Ha
 | codex CLI, codex-image·photoreal 스킬 | build-video-scenes | 사용자 전역 설치(홈의 .claude/skills). 이미지당 약 1분, 플랜 사용량 차감 |
 | swiftc(macOS) | build-video-scenes(누끼) | 없으면 누끼 없이 진행 |
 | `capture.mjs`(시스템 Chrome, playwright-core) | build-video-scenes(실제 화면), deliver-video(안내 포스터) | 로그인이 필요한 화면은 사용자가 직접 로그인한다. 로그인 프로필은 프로젝트 밖 임시 폴더에 두고 촬영 뒤 `forget`으로 지운다 |
+| `footage.py`(ffprobe·ffmpeg·Pillow) | prepare-footage | 재료 목록·정규화 사본·생성 클립 맞춤·재료 시트. 원본은 읽기만 한다 |
+| macOS `avconvert` | prepare-footage(HDR→SDR) | iPhone HDR(HLG) 촬영본을 SDR 사본으로. 없으면 ffmpeg `zscale` 톤매핑(libzimg 필요, 색 미검증). 둘 다 없으면 멈춘다 |
+| macOS ImageIO(`osascript`로 `heic2jpg.js`), `sips`, `mdls` | prepare-footage(HEIC·회전·촬영일) | `sips -s format`은 회전을 적용하지 않아 쓰지 않는다. 다른 OS의 HEIC 경로는 미확인 |
+| 로컬 받아쓰기 엔진 | prepare-footage, critique-video | 아래 "받아쓰기 경로". 무료. 이 skillset에 포함하지 않는다 |
+| `eleven.py stt`(ElevenLabs Scribe) | prepare-footage, `narrate.py --stt`, `qa_check.py --stt` | 유료. 로컬 엔진이 없거나 판정이 나쁠 때 음성 길이·파일 수를 알리고 승인받은 뒤 쓴다 |
+| `music_tools.py analyze` | prepare-video-audio(사용자가 준 음원) | 박·다운비트·히트·에너지 추정. 사용자가 준 가사·구간 타이밍이 정본이다 |
+| `segcache.py`(ffmpeg x264) | edit-footage | 구간 렌더 라이브러리. 프로젝트의 `edit/render.py`가 `sys.path`에 `$S`를 넣고 불러 쓴다. 2분 영상 처음 렌더 약 1.5분, 자막 한 줄 수정 약 13초(M2 Pro) |
+| `share_copy.py` | deliver-video | 납품 프로필(상영·카톡) 사본. 2패스라 영상 길이에 비례해 걸린다 |
+| 생성형 비디오(Google Flow, 인앱 브라우저) | generate-clips | 사용자 요금제 크레딧. 생성 전 승인. 화면 단계·단가는 `references/generation.md` |
 | 공용 효과음 라이브러리 | prepare-video-audio, deliver-video | `sfx_library.py`가 `--lib`, 환경 변수 `SHOWREEL_SFX_LIBRARY`, `$CLAUDE_PROJECT_DIR/sfx-library` 순으로 찾는다. 셋 다 없으면 위치를 모른다며 멈춘다. 이때는 `sfx_library.py --lib <작업 폴더>/sfx-library find 종이`처럼 하위 명령 앞에 `--lib`를 붙인다 |
+
+## 받아쓰기 경로
+
+촬영본의 말을 받아쓰거나 완성 믹스를 대조할 때 쓴다. 로컬 엔진(mlx-whisper 등)은 OS와 하드웨어를 타서 이 skillset에 넣지 않고, 작업 폴더에 있으면 쓴다.
+
+1. 로컬 엔진을 찾는다. 환경 변수 `STT_TOOL`이 가리키는 실행 파일, 없으면 작업 폴더(와 상위 폴더)의 `tools/stt/stt` 순서다. 작업 폴더 문서가 다른 위치를 정했으면 그것을 따른다.
+2. 찾으면 `<엔진> <파일…> --out <프로젝트>/stt/ [--expect-file 원고]`로 받아쓴다. 결과 JSON의 `words`는 `{text, start, end, type}`이고 Scribe와 같은 모양이다. `quality.verdict`가 `ok`면 쓰고, `check`는 걸린 항목을 보고 정하고, `scribe`면 3으로 간다.
+3. 엔진이 없거나 판정이 나쁘면 Scribe다. 음성 길이와 파일 수, 유료라는 점을 알리고 승인받은 뒤 `python3 $S/eleven.py stt <파일> --json <프로젝트>/stt/<이름>.eleven.json`을 실행한다. 화자를 나눠야 하면 처음부터 Scribe를 제안한다.
+
+확인용 받아쓰기에는 원고를 철자 힌트(prompt)로 주지 않는다. 구간을 통째로 빠뜨릴 수 있다. 원고는 대조용으로만 넘긴다.
 
 ## 자료 위치
 
@@ -99,7 +118,11 @@ references 문서는 서로를 파일 이름만으로 부른다(예: "`design.md
 | `techniques.md` | `../build-video-scenes/references/techniques.md` |
 | `qa.md` | `../critique-video/references/qa.md` |
 | `contract.md` | `references/contract.md`(이 폴더) |
+| `generation.md` | `references/generation.md`(이 폴더) |
+| `footage.md` | `../prepare-footage/references/footage.md` |
+| `edit.md` | `../edit-footage/references/edit.md` |
+| `render.md` | `../edit-footage/references/render.md` |
 
 `concept.md`, `research.md`, `storyboard.md`, `timeline.json`처럼 프로젝트 파일 이름은 프로젝트 폴더 안의 파일이다. 스크립트 이름(`timeline.py` 등)은 `$S` 안의 파일이다.
 
-공유 계약(결과물 기준, 기술 기본값, 작업 위치, 프로젝트 파일, 음악 경계)은 `references/contract.md`에 있다.
+공유 계약(결과물 기준, 기술 기본값, 작업 위치, 프로젝트 파일, 편집 프로젝트 파일, 납품 프로필, 음악 경계)은 `references/contract.md`에 있다.

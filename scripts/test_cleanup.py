@@ -38,6 +38,9 @@ FIXTURE = {
     "qa/critique_01.md": KEEP,
     "reel/scene.js": KEEP,
     "assets/photo.png": KEEP,
+    "edit/render.py": KEEP,
+    "edit/edl.json": KEEP,
+    "edit/subs.png": KEEP,
     "제작노트.md": KEEP,
     "script.json": KEEP,
     "timeline_ko.json": KEEP,
@@ -53,6 +56,8 @@ FIXTURE = {
     "audio/music/take_stem.wav": FOLLOWUP,
     "audio/vo_raw/ko.m4a": FOLLOWUP,
     "audio/vo/raw/en.m4a": FOLLOWUP,
+    "edit/build/final/s01.0123abcd4567.mov": FOLLOWUP,
+    "edit/build/subs_png/0a1b.png": FOLLOWUP,
 
     "out/draft1.mp4": DISCARD,
     "out/chk_s02.mp4": DISCARD,
