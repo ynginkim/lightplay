@@ -29,6 +29,7 @@ FIXTURE = {
     "audio/music/music.wav": KEEP,
     "audio/music/for_timeline.wav": KEEP,
     "audio/music/alt.wav": KEEP,
+    "audio/music/current.wav": KEEP,
     "audio/music/music_54s.wav": KEEP,
     "audio/music/score.mjs": KEEP,
     "audio/music/analysis.json": KEEP,
@@ -87,6 +88,7 @@ DOCS = {
     "timeline_ko.json": {"music": {"file": "audio/music/for_timeline.wav"}},
     "versions/54s/script.json": {"music": {"file": "audio/music/music.wav"}},
     "versions/alt/script.json": {"music": {"file": "audio/music/alt.wav"}},
+    "edit/edl.json": {"fps": 30, "music": {"file": "audio/music/current.wav"}, "segments": []},
 }
 
 

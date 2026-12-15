@@ -88,7 +88,7 @@
 | `edit/build/` | 구간 렌더(구간 캐시, 자막 그림, 잇기, 확인용 `edit.mp4`) | deliver-video(`cat.mov`). 정리 때 "후속 작업용" |
 | `audio/mix.wav` | 구간 렌더의 믹스 | deliver-video(`finish.py --audio`, `share_copy.py --audio`). 최종 믹스라 보존한다 |
 
-기본 형식은 아래와 같고, 프로젝트가 필요한 필드를 더해도 된다. `edl.json`은 `{fps, size, mute, music, rules, segments}`다. `music`은 `{file, start, gain_db, duck}`, `rules`는 사용자가 말한 배치 규칙의 문장 목록이다(JSON에는 주석이 없다). 맨 위 `mute`는 모든 구간의 기본값이다. 구간 하나는 `{id, kind: shot|photo|generated|card, src, in, out, keep, frames, gain_db, mute, note}`다. `id`는 겹치지 않는다. `src`는 manifest의 `id`나 프로젝트 기준 경로, `in`·`out`은 원본 클립 기준 초, `keep`은 점프컷이 남기는 원본 구간 `[[a, b], …]`(없으면 `[in, out]`), `frames`는 이 구간이 차지할 프레임 수(없으면 `keep` 조각의 프레임 합, 사진은 `out - in`)다. `gain_db`와 `mute`는 믹스에서만 쓴다. `subtitles.json`의 줄은 `{seg, t0, t1, text, style}`이고 `t0`·`t1`은 그 구간 원본 기준 초다. 필드의 쓰임은 `$S/../assets/edit/render.py` 첫머리에 있다.
+기본 형식은 아래와 같고, 프로젝트가 필요한 필드를 더해도 된다. `edl.json`은 `{fps, size, mute, music, rules, segments}`다. `music`은 `{file, start, offset, gain_db, duck}`이고 `start`는 음악이 시작하는 영상의 초(`timeline.json`·`mix.py`와 같은 뜻), `offset`은 음악 파일에서 시작할 초다. `rules`는 사용자가 말한 배치 규칙의 문장 목록이다(JSON에는 주석이 없다). 맨 위 `mute`는 모든 구간의 기본값이다. 구간 하나는 `{id, kind: shot|photo|generated|card, src, in, out, keep, frames, gain_db, mute, note}`다. `id`는 겹치지 않는다. `src`는 manifest의 `id`나 프로젝트 기준 경로, `in`·`out`은 원본 클립 기준 초, `keep`은 점프컷이 남기는 원본 구간 `[[a, b], …]`(없으면 `[in, out]`), `frames`는 이 구간이 차지할 프레임 수(없으면 `keep` 조각의 프레임 합, 사진은 `out - in`)다. `gain_db`와 `mute`는 믹스에서만 쓴다. `subtitles.json`의 줄은 `{seg, t0, t1, text, style}`이고 `t0`·`t1`은 그 구간 원본 기준 초다. 렌더 템플릿은 `style`이 `sub`인 줄을 영상 시각으로 옮겨 `edit/build/final/edit.srt`에 쓴다. 필드의 쓰임은 `$S/../assets/edit/render.py` 첫머리에 있다.
 
 ## 납품 프로필
 
@@ -97,8 +97,8 @@
 | 프로필 | 음량 | 영상 | 근거 |
 | --- | --- | --- | --- |
 | 온라인 기본 | -14 LUFS, true peak -1.0 dBTP 이하 | 마스터(장면 렌더 crf17 또는 구간 렌더 x264 slow crf17)와 `finish.py`의 공유용 | 현행 계약 |
-| 상영(예배당·예식장) | -16 LUFS, true peak -2.0 dBTP 안팎 | H.264 High 4.1, 2패스 12000k, AAC 256k(`share_copy.py --profile screen`) | 2026-12 편집 영상 두 편의 납품값. 현장에서 틀어 본 결과로 조정한다 |
-| 카톡 공유 | 마스터와 같음 | H.264 High 4.1 2패스 1650k, AAC 128k(1/5, SSIM 0.978) 또는 HEVC 780k(1/10, SSIM 0.972). H.264를 780k까지 낮추면 체크무늬가 뭉개진다(SSIM 0.956) | 2분 1080p 편집 영상, 카톡 재생 확인 |
+| 상영(예배당·예식장) | -16 LUFS, true peak -2.0 dBTP 안팎 | H.264 High, 2패스 12000k, AAC 256k(`share_copy.py --profile screen`). 크기·fps는 마스터 그대로이고 레벨은 그에 맞춘다(1080p30 4.1, 1080p60 4.2) | 2026-12 편집 영상 두 편의 납품값. 현장에서 틀어 본 결과로 조정한다 |
+| 카톡 공유 | 마스터와 같음 | H.264 High 4.1 2패스 1650k, AAC 128k(1/5, SSIM 0.978) 또는 HEVC 780k(1/10, SSIM 0.972). 긴 변 1920·30fps를 넘는 마스터는 그 안으로 줄인다. H.264를 780k까지 낮추면 체크무늬가 뭉개진다(SSIM 0.956) | 2분 1080p 편집 영상, 카톡 재생 확인 |
 | README·웹 짧은 사본 | 마스터보다 1dB 낮게 넣고 피크 확인 | 10MB 미만 2패스(deliver-video "README·GitHub용 사본") | README 사례 |
 
 상영 프로필이면 믹스를 -16 LUFS로 맞추고 `finish.py`와 `qa_check.py`에 `--lufs -16`을 준다. 카톡 사본의 비트레이트는 영상 길이에 따라 `--kbps`로 바꾼다(3분 35초 영상은 4000k로 110MB였다).

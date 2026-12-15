@@ -59,6 +59,7 @@ edit-video의 최종 구간 렌더가 끝난 뒤 쓴다. 영상은 이미 납품
 ```bash
 python3 $S/finish.py --video <프로젝트>/edit/build/final/cat.mov --audio <프로젝트>/audio/mix.wav \
   --name "<제목>_<길이>s" --outdir <프로젝트>/out --poster <포스터로 쓸 초> --lufs <목표>
+cp <프로젝트>/edit/build/final/edit.srt <프로젝트>/out/<제목>_<길이>s.srt   # 자막이 있을 때
 python3 $S/qa_check.py <프로젝트>/out/<제목>_<길이>s.mp4 --lufs <목표> --edit
 python3 $S/share_copy.py <프로젝트>/out/<제목>_<길이>s.mp4 --profile screen --audio <프로젝트>/audio/mix.wav --ssim   # 상영 장소가 있을 때
 python3 $S/share_copy.py <프로젝트>/out/<제목>_<길이>s.mp4 --profile kakao --audio <프로젝트>/audio/mix.wav --ssim    # 카톡·메신저로 보낼 때
@@ -79,7 +80,7 @@ python3 $S/share_copy.py <프로젝트>/out/<제목>_<길이>s.mp4 --profile kak
 python3 $S/share_copy.py <영상.mp4> --profile kakao --ssim     # 또는 screen, kakao-hevc
 ```
 
-원본 파일은 그대로 두고 옆에 `_카톡용` 같은 이름으로 만든다. 결과 줄의 크기, 음량, 피크, SSIM을 사용자에게 전한다. 원본의 규격(해상도, 음량)은 바꾸지 않으므로, 원본 음량이 납품 프로필과 크게 다르면 그 사실만 알린다.
+원본 파일은 그대로 두고 옆에 `_카톡용` 같은 이름으로 만든다. 결과 줄의 크기, 음량, 피크, SSIM을 사용자에게 전한다. 상영용은 원본의 해상도·fps를 그대로 둔다. 카톡용은 긴 변 1920·30fps를 넘는 영상을 그 안으로 줄인다. 아이폰 HDR(HLG)처럼 HDR인 영상은 SDR로 톤매핑하고 결과 줄에 적는다. 음량은 바꾸지 않으므로, 원본 음량이 납품 프로필과 크게 다르면 그 사실만 알린다.
 
 ## 오디오만 다시 마감
 

@@ -70,12 +70,16 @@ def main():
     if au:
         r = sh(["ffmpeg", "-hide_banner", "-nostats", "-i", str(vid), "-af", "ebur128=peak=true", "-f", "null", "-"]).stderr
         s = r[r.rfind("Summary:"):]
-        g = lambda k: float(re.search(k + r":\s+(-?[\d.]+)", s).group(1))
+        g = lambda k: float(m.group(1)) if (m := re.search(k + r":\s+(-?inf|-?[\d.]+)", s)) else None
         I, LRA, TP = g("I"), g("LRA"), g("Peak")
         rep.append(f"- 음량: I {I} LUFS · LRA {LRA} · true peak {TP} dBFS")
-        if not a.lufs - 1 <= I <= a.lufs + 1:
+        if I is None or TP is None:
+            issues.append("음량을 재지 못했다 — ffmpeg ebur128 출력을 직접 확인")
+        elif TP == float("-inf") or I <= -69:
+            issues.append("무음 — 소리가 하나도 없다. 편집 목록의 mute·음악 파일을 확인")
+        elif not a.lufs - 1 <= I <= a.lufs + 1:
             issues.append(f"음량 {I} LUFS — 목표 {a.lufs:g}±1 (믹스를 다시 마스터링)")
-        if TP > -1.0:
+        if TP is not None and TP > -1.0:
             issues.append(f"true peak {TP} dBFS — -1 이하로(mix.py 기본 --tp -2.0 으로 다시 마스터링 → finish.py)")
 
     # 화면: 휘도(어두운 구간·흰 프레임)와 섬광(면적 기준)

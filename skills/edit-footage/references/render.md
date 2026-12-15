@@ -15,20 +15,20 @@
 `$S/../assets/edit/`를 프로젝트 `edit/`로 복사한다. `render.py`는 편집 목록을 읽어 구간 작업을 만들고, `subs.py`는 자막을 그린다. 편집 목록의 필드와 기본값은 `render.py` 첫머리에 있다.
 
 ```bash
-cp -R $S/../assets/edit <프로젝트>/edit
+mkdir -p <프로젝트>/edit && cp -R $S/../assets/edit/. <프로젝트>/edit/   # edit/edl.json 이 있어도 edit/ 안으로 복사한다
 python3 <프로젝트>/edit/render.py --scripts $S --preview         # edit/build/preview/, 절반 크기, VENC_PREVIEW
 python3 <프로젝트>/edit/render.py --scripts $S --lufs <목표>      # edit/build/final/cat.mov, audio/mix.wav, edit.mp4
 python3 <프로젝트>/edit/render.py --scripts $S --mix <믹스.wav>   # 믹스를 만들지 않고 주어진 믹스를 얹는다
 ```
 
-결과 첫 줄은 "다시 만든 구간 n/전체", 자막 그림 수, 프레임 수와 걸린 시간이다. 손대지 않고 다시 돌리면 0이어야 한다. 템플릿이 하는 일은 다음과 같다.
+결과 첫 줄은 "다시 만든 구간 n/전체", 자막 그림 수, 프레임 수와 걸린 시간이다. 손대지 않고 다시 돌리면 0이어야 한다. 둘째 줄은 믹스의 음량과 피크다. 목표와 1 LU 넘게 다르면 경고가 붙는다. 템플릿이 하는 일은 다음과 같다.
 
 1. `footage/*.json`의 manifest를 모두 읽어 `src`(manifest id나 프로젝트 기준 경로)를 정규화 사본이 있으면 그 사본으로 찾는다.
-2. 구간마다 파일을 읽어 종류를 정한다. 사진은 `-loop 1`로, 영상은 `keep` 조각마다 `trim`하고 `concat`한다. 소리가 없는 영상과 사진은 무음을 넣는다.
-3. 자막 줄의 `t0`·`t1`(원본 기준 초)을 점프컷을 반영한 구간 시각으로 바꿔 `overlay_subs`로 얹는다.
+2. 구간마다 파일을 읽어 종류를 정한다. 사진은 `-loop 1`로 읽는다. 영상은 `keep` 조각마다 프로젝트 fps로 바꾼 뒤 프레임 수로, 소리는 샘플 수로 잘라 `concat`한다. 그래서 원본이 24·25·29.97·60fps여도 컷이 계획한 프레임에 떨어진다. 소리가 그림보다 늦게 시작하는 파일은 앞을 무음으로 채워 원래 간격을 지킨다. 화소 비율(SAR)이 1이 아닌 영상은 먼저 정사각 화소로 편다. 소리가 없는 영상과 사진은 무음을 넣는다.
+3. 자막 줄의 `t0`·`t1`(원본 기준 초)을 점프컷을 반영한 구간 시각으로 바꿔 `overlay_subs`로 얹는다. `style`이 `sub`인 줄은 영상 시각으로 옮겨 `edit.srt`에도 쓴다.
 4. 바뀐 구간만 인코딩하고 `concat_copy`로 잇는다.
-5. 구간 소리에 `gain_db`·`mute`를 적용하고 `music`을 깔아 덕킹한 뒤 2패스 `loudnorm`으로 `audio/mix.wav`를 만든다. 믹스 길이는 프레임 합 / fps와 샘플 단위로 같다.
-6. `mux`로 `edit.mp4`를 만든다. 마감은 `cat.mov`와 `audio/mix.wav`로 deliver-video가 한다.
+5. 구간 소리에 `gain_db`·`mute`를 구간 경계 샘플에서 정확히 적용하고 `music`을 깔아 덕킹한 뒤 2패스 `loudnorm`으로 `audio/mix.wav`를 만든다. `music.start`는 음악이 시작하는 영상의 초, `music.offset`은 음악 파일에서 시작할 초다. 믹스 길이는 프레임 합 / fps와 샘플 단위로 같다. 만든 믹스의 음량과 피크를 다시 재서 출력한다.
+6. `mux`로 `edit.mp4`를 만든다. `--mix`로 준 믹스가 그림보다 짧으면 멈춘다. 마감은 `cat.mov`, `audio/mix.wav`, `edit.srt`로 deliver-video가 한다.
 
 연출을 더할 때(타이틀 카드, 실사 위 그래픽)는 복사한 `render.py`를 고친다. 렌더 스크립트의 실행 부분은 `if __name__ == "__main__":` 아래에 둔다. `subtitle_pngs`는 그림을 별도 프로세스에서 그리는데, macOS의 프로세스는 렌더 스크립트를 처음부터 다시 읽는다. 보호가 없으면 각 프로세스가 렌더를 다시 시작하려다 `BrokenProcessPool`로 끝난다(편집 fixture에서 재현). 그림 함수(`subs.render`)도 같은 이유로 렌더 스크립트가 아닌 별도 모듈의 최상위 함수여야 한다.
 

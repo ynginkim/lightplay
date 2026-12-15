@@ -31,7 +31,7 @@ Read ../resolve-showreel-tools/SKILL.md
 편집 목록을 만들면 스토리보드 시트로 순서와 구성을 본다.
 
 ```bash
-python3 $S/footage.py storyboard <프로젝트>/edit/edl.json --out <프로젝트>/qa/storyboard.png   # footage/*.json 을 모두 읽는다
+python3 $S/footage.py storyboard <프로젝트>/edit/edl.json --out <프로젝트>/qa/storyboard.png   # footage/*.json 을 모두 읽고 fps 는 edl.json 을 따른다
 ```
 
 시트를 Read로 열어 보고 사용자에게 보낸다. 같은 재료가 겹치는지, 분류가 몰리는지, 세로 재료가 연달아 오는지 본다. 구간 길이는 렌더와 같은 규칙(`frames`, 없으면 `keep` 조각의 프레임 합, 사진은 `out - in`)으로 계산한다. 출력에 "없는 파일"이 있으면 그 `src`를 고친다.
@@ -49,7 +49,7 @@ python3 $S/footage.py storyboard <프로젝트>/edit/edl.json --out <프로젝�
 렌더 템플릿 `$S/../assets/edit/`(`render.py`, `subs.py`)를 프로젝트의 `edit/`로 복사해 시작한다. 템플릿이 `segcache.py`를 불러 쓰고, 촬영본(점프컷)·사진·생성 클립·카드 구간, 자막, 믹스를 처리한다. 프로젝트마다 다른 연출은 복사한 파일을 고쳐 더한다. 구조와 측정, 지킬 것은 `references/render.md`에 있다.
 
 ```bash
-cp -R $S/../assets/edit <프로젝트>/edit
+mkdir -p <프로젝트>/edit && cp -R $S/../assets/edit/. <프로젝트>/edit/   # edit/edl.json 이 있어도 edit/ 안으로 복사한다
 python3 <프로젝트>/edit/render.py --scripts $S --preview             # 미리보기: 절반 크기, edit/build/preview/
 python3 <프로젝트>/edit/render.py --scripts $S --lufs <목표>          # 최종: edit/build/final/cat.mov, audio/mix.wav
 ```
@@ -69,7 +69,8 @@ python3 <프로젝트>/edit/render.py --scripts $S --lufs <목표>          # �
 - 말 갈래: 구간 소리가 중심이다. 배경음악을 깔면 prepare-video-audio의 음악 경로(op55)로 만들고 `music.gain_db`를 낮춰 말보다 작게 둔다. 효과음은 prepare-video-audio의 "효과음"대로 공용 라이브러리에서 먼저 찾고, 템플릿의 `mix()`에 입력을 더해 섞는다.
 - 음악 갈래: 음원(MR)이 중심이다. `edl.json` 맨 위에 `"mute": true`를 두고, 영상 소리를 쓰는 칸만 그 구간에 `"mute": false`를 적는다. 음악은 그 칸에서만 덕킹된다.
 - 구간의 `gain_db`와 `mute`는 믹스에서만 적용한다. 그래서 소리만 바꾸면 구간을 다시 만들지 않고 믹스와 얹기만 다시 한다.
-- 음량은 납품 프로필의 목표(상영 −16 LUFS, 온라인 −14 LUFS)를 `--lufs`로 주고 2패스 `loudnorm`(true peak −2 dBTP)으로 맞춘다.
+- 음악이 영상 중간에 들어오면 `music.start`에 그 영상 시각을 적는다. 음원의 전주를 건너뛰려면 `music.offset`에 건너뛸 초를 적는다.
+- 음량은 납품 프로필의 목표(상영 −16 LUFS, 온라인 −14 LUFS)를 `--lufs`로 주고 2패스 `loudnorm`(true peak −2 dBTP)으로 맞춘다. 렌더가 출력한 믹스 음량이 목표와 1 LU 넘게 다르면 음악·구간 `gain_db`로 고르게 맞춘 뒤 다시 렌더한다.
 
 ## 자주 생기는 문제
 

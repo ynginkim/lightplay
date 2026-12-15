@@ -33,6 +33,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -92,7 +93,8 @@ def parse_date(text):
     if not text:
         return None
     text = text.strip().replace("Z", "+00:00")
-    for fmt in ("%Y-%m-%dT%H:%M:%S.%f%z", "%Y-%m-%dT%H:%M:%S%z", "%Y:%m:%d %H:%M:%S", "%Y-%m-%d %H:%M:%S %z"):
+    for fmt in ("%Y-%m-%dT%H:%M:%S.%f%z", "%Y-%m-%dT%H:%M:%S%z", "%Y:%m:%d %H:%M:%S%z", "%Y:%m:%d %H:%M:%S",
+                "%Y-%m-%d %H:%M:%S %z"):
         try:
             when = datetime.strptime(text, fmt)
         except ValueError:
@@ -120,9 +122,12 @@ def image_date(path):
         from PIL import Image
         with Image.open(path) as im:
             exif = im.getexif()
-            value = exif.get_ifd(0x8769).get(0x9003) or exif.get(0x0132)
+            ifd = exif.get_ifd(0x8769)
+            value, offset = ifd.get(0x9003), ifd.get(0x9011)
+            if not value:
+                value, offset = exif.get(0x0132), ifd.get(0x9010)
             if value:
-                return parse_date(value), "exif"
+                return parse_date(str(value).strip() + str(offset or "").strip()), "exif"
     except Exception:
         pass
     return None, None
@@ -185,9 +190,44 @@ def probe_file(path, source):
 def unique_id(path, used):
     base = re.sub(r"[^\w가-힣.-]+", "_", path.stem).strip("_") or "item"
     name, n = base, 2
-    while name in used:
+    while name.casefold() in used:
         name, n = f"{base}_{n}", n + 1
+    used.add(name.casefold())
     return name
+
+
+def manifest_items(paths):
+    items, seen = {}, {}
+    for f in paths:
+        if Path(f).name.startswith("."):
+            continue
+        data = json.loads(Path(f).read_text(encoding="utf-8"))
+        if not (isinstance(data, dict) and isinstance(data.get("items"), list)):
+            continue
+        for x in data["items"]:
+            key = x["id"].casefold()
+            if key in seen:
+                sys.exit(f"재료 id {x['id']} 가 {seen[key]} 와 {f} 에 함께 있다. 한쪽 id 를 바꾸고 edl.json 의 src 도 맞춘다")
+            seen[key] = f
+            items[x["id"]] = x
+    return items
+
+
+def project_ids(manifest):
+    return {k.casefold() for k in manifest_items(sorted(Path(manifest).parent.glob("*.json")))}
+
+
+def write_via_temp(dst, make):
+    fd, name = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.stem}.", suffix=dst.suffix)
+    os.close(fd)
+    tmp = Path(name)
+    try:
+        made = make(tmp)
+        if made:
+            tmp.replace(dst)
+        return made
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def load(manifest):
@@ -204,26 +244,26 @@ def save(manifest, data):
     p = Path(manifest)
     p.parent.mkdir(parents=True, exist_ok=True)
     data["items"].sort(key=instant)
-    p.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    write_via_temp(p, lambda tmp: tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n",
+                                                 encoding="utf-8"))
 
 
 def cmd_probe(a):
     data = load(a.out)
     by_path = {x["path"]: x for x in data["items"]}
-    used = {x["id"] for x in data["items"]}
+    used = project_ids(a.out) | {x["id"].casefold() for x in data["items"]}
     files, skipped = media_files(a.inputs)
     for f in files:
         item = probe_file(f, a.source)
         old = by_path.get(str(f))
         if old:
             item["id"] = old["id"]
-            for keep in ("tags", "norm", "note"):
+            for keep in ("tags", "norm", "norm_by", "note"):
                 if keep in old:
                     item[keep] = old[keep]
             data["items"][data["items"].index(old)] = item
         else:
             item["id"] = unique_id(f, used)
-            used.add(item["id"])
             data["items"].append(item)
         if a.tag:
             item["tags"] = sorted(set(item.get("tags", [])) | {a.tag})
@@ -301,6 +341,10 @@ def cmd_normalize(a):
             if norm and norm.exists():
                 continue          # 원본이 지워졌어도 사본이 정본으로 남아 있다
             sys.exit(f"원본도 사본도 없다: {x['id']} ({src})")
+        if (x.get("norm_by") or "").startswith("conform"):
+            if norm and not is_current(norm, src):
+                print(f"  {x['id']}: conform 사본이 원본보다 오래됐다. footage.py conform 으로 다시 맞춘다")
+            continue
         if norm and is_current(norm, src) and not a.force:
             continue
         make, dst, how = None, None, None
@@ -314,10 +358,7 @@ def cmd_normalize(a):
             dst = out / f"{x['id']}.jpg"
             make = lambda part: exif_upright(src, part)
         if make:
-            part = dst.with_name(f"{dst.stem}.part{dst.suffix}")
-            how = make(part)
-            if how:
-                part.replace(dst)
+            how = write_via_temp(dst, make)
         if how:
             x["norm"], x["norm_by"] = str(dst.resolve()), how
             done += 1
@@ -337,10 +378,11 @@ def cmd_conform(a):
     data = load(a.manifest) if a.manifest else None
     clips = [Path(c).resolve() for c in a.clips]
     if data is None:
-        stems = [c.stem for c in clips]
+        stems = [c.stem.casefold() for c in clips]
         dup = sorted({s for s in stems if stems.count(s) > 1})
         if dup:
             sys.exit(f"이름이 같은 클립이 있다({', '.join(dup)}). --manifest 를 주면 manifest id 로 이름을 붙인다")
+    used = project_ids(a.manifest) | {x["id"].casefold() for x in data["items"]} if data is not None else set()
     for clip in clips:
         probed = probe_file(clip, "generated")
         if probed.get("error"):
@@ -350,18 +392,26 @@ def cmd_conform(a):
             item = next((x for x in data["items"] if x["path"] == str(clip)), None)
             if item is None:
                 item = probed
-                item["id"] = unique_id(clip, {x["id"] for x in data["items"]})
+                item["id"] = unique_id(clip, used)
                 data["items"].append(item)
         dst = out / f"{item['id'] if item else clip.stem}.mov"
+        if dst.resolve() == clip:
+            sys.exit(f"사본이 원본을 덮어쓴다: {clip}. --out 을 원본과 다른 폴더로 준다")
+        src = clip
+        if probed.get("hdr"):
+            work = tempfile.TemporaryDirectory(prefix="conform-")
+            src = Path(work.name) / "sdr.mov"
+            how = to_sdr(clip, src, (w, h), (probed["width"], probed["height"]))
+            print(f"  {clip.name}: HDR({probed.get('transfer')}) → {how}")
+            probed = probe_file(src, "generated")
         head = segcache.sdr_head(probed.get("color_space"), probed.get("width"), probed.get("height"))
-        vf = (f"{head}setpts=PTS-STARTPTS,scale={w}:{h}:flags=lanczos:force_original_aspect_ratio=decrease,"
+        vf = (f"{head}setpts=PTS-STARTPTS,scale='trunc(iw*sar/2)*2':ih,setsar=1,"
+              f"scale={w}:{h}:flags=lanczos:force_original_aspect_ratio=decrease,"
               f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={a.fps},{segcache.SDR_TAIL}")
-        cmd = ["ffmpeg", "-v", "error", "-y", "-i", clip, "-vf", vf, "-c:v", "libx264", "-crf", "14", "-preset", "slow",
+        cmd = ["ffmpeg", "-v", "error", "-y", "-i", src, "-vf", vf, "-c:v", "libx264", "-crf", "14", "-preset", "slow",
                "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
         cmd += ["-c:a", "pcm_s16le", "-ar", "48000"] if a.keep_audio else ["-an"]
-        part = dst.with_name(f"{dst.stem}.part.mov")
-        run(cmd + [part])
-        part.replace(dst)
+        write_via_temp(dst, lambda tmp: run(cmd + [tmp]))
         frames = run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
                       "stream=nb_read_frames", "-of", "csv=p=0", dst]).stdout.strip()
         print(f"  {clip.name} → {dst.name}: {frames}프레임 ({int(frames) / a.fps:.3f}초 @ {a.fps}fps)")
@@ -499,7 +549,8 @@ def cmd_storyboard(a):
     doc = json.loads(Path(a.edl).read_text(encoding="utf-8"))
     rules = doc.get("rules") if isinstance(doc, dict) else None
     manifests = a.manifest or sorted((project_root(a.edl) / "footage").glob("*.json"))
-    items = {x["id"]: x for m in manifests for x in load(m)["items"]}
+    items = manifest_items(manifests)
+    fps = a.fps or (doc.get("fps") if isinstance(doc, dict) else None) or 30
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     cache = out.parent / f".{out.stem}_thumbs"
@@ -510,12 +561,13 @@ def cmd_storyboard(a):
                                                       "kind": "image" if Path(src).suffix.lower() in IMAGE else "video"}
                                                      if src else None)
         missing = bool(item) and not Path(item.get("norm") or item["path"]).exists() and not Path(item["path"]).exists()
-        dur = segment_frames(seg, a.fps, item["kind"] if item else "image") / a.fps
+        dur = segment_frames(seg, fps, item["kind"] if item else "image") / fps
         im = None
         if item:
             if item["kind"] == "video":
                 path = Path(item.get("norm") or item["path"])
-                at = float(seg.get("in", 0)) + min(0.2, dur / 2)
+                first, span = kept_ranges(seg, fps)[0] if seg.get("keep") or "out" in seg else (float(seg.get("in", 0)), dur)
+                at = first + min(0.2, span / 2)
                 r = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{at:.3f}", "-i", str(path), "-frames:v", "1",
                                     "-vf", f"scale={a.thumb}:-2", "-f", "image2pipe", "-vcodec", "png", "-"],
                                    capture_output=True)
@@ -573,7 +625,7 @@ def main():
     p.add_argument("edl")
     p.add_argument("--manifest", action="append")
     p.add_argument("--out", required=True)
-    p.add_argument("--fps", type=float, default=30)
+    p.add_argument("--fps", type=float, help="기본은 edl.json 의 fps, 없으면 30")
     p.add_argument("--cols", type=int, default=5)
     p.add_argument("--thumb", type=int, default=320)
     p.set_defaults(fn=cmd_storyboard)

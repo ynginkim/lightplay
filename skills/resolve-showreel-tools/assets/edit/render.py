@@ -12,14 +12,18 @@ loudnorm and muxes. Outputs:
   edit/build/final/cat.mov    joined picture with each segment's own sound
   audio/mix.wav               the final mix, the audio input of finish.py
   edit/build/final/edit.mp4   picture plus mix, for watching
+  edit/build/final/edit.srt   the "sub" cues on the timeline, delivered next to the master
+
+It prints the mix's loudness and peak and warns when the mix misses --lufs by more than 1 LU.
 
 --preview encodes at half size with VENC_PREVIEW into edit/build/preview/ (mix included).
 --mix <wav> skips the mix and puts that file under the joined picture instead (a motion video whose
-mix.py already made audio/mix.wav, with engine renders and generated clips as the segments).
+mix.py already made audio/mix.wav, with engine renders and generated clips as the segments). A mix shorter
+than the picture stops the render.
 
 edl.json
   {"fps": 30, "size": [1920, 1080], "mute": false, "rules": ["..."],
-   "music": {"file": "audio/music/bgm.wav", "start": 0, "gain_db": 0, "duck": true},
+   "music": {"file": "audio/music/bgm.wav", "start": 0, "offset": 0, "gain_db": 0, "duck": true},
    "segments": [{"id": "s01", "kind": "shot", "src": "<manifest id or project path>",
                  "in": 12.0, "out": 18.4, "keep": [[12.0, 14.1], [14.9, 18.4]],
                  "frames": null, "gain_db": 0, "mute": false, "note": "..."}]}
@@ -29,6 +33,8 @@ edl.json
   gain_db and mute act in the mix only, so changing them re-encodes no segment. A top-level
   mute is the default for every segment (the music branch: only the segments you unmute keep
   their own sound). rules is the user's placement preferences, for people and the storyboard.
+  music.start is the timeline second where the music begins (as in timeline.json and mix.py);
+  music.offset is the second of the file it begins from.
 subtitles.json
   [{"seg": "s01", "t0": 12.3, "t1": 13.9, "text": "...", "style": "sub"}]
   t0 and t1 are seconds of the segment's source, so jump cuts move them with the picture.
@@ -37,6 +43,7 @@ subtitles.json
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -46,6 +53,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 FADE = 0.012
+RATE = 48000
 
 
 def run(cmd):
@@ -53,15 +61,6 @@ def run(cmd):
     if r.returncode:
         sys.exit(f"FAILED: {' '.join(map(str, cmd[:12]))} ...\n{r.stderr[-2000:]}")
     return r
-
-
-def load_items():
-    items = {}
-    for f in sorted((ROOT / "footage").glob("*.json")):
-        data = json.loads(f.read_text(encoding="utf-8"))
-        if isinstance(data, dict) and isinstance(data.get("items"), list):
-            items.update({x["id"]: x for x in data["items"]})
-    return items
 
 
 def source(seg, items):
@@ -96,8 +95,11 @@ def segment_job(seg, items, fps, size, sc, footage):
     info = footage.probe_file(path, "shot")
     if info.get("error"):
         sys.exit(f"{seg['id']}: cannot read {path}: {info['error']}")
+    if info.get("hdr"):
+        sys.exit(f"{seg['id']}: {path} is HDR ({info.get('transfer')}). Make its SDR copy with footage.py normalize "
+                 "and point the manifest's norm at it")
     w, h = size
-    fit = (f"scale={w}:{h}:flags=lanczos:force_original_aspect_ratio=decrease,"
+    fit = (f"scale='trunc(iw*sar/2)*2':ih,setsar=1,scale={w}:{h}:flags=lanczos:force_original_aspect_ratio=decrease,"
            f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1")
     hold = f"fps={fps},tpad=stop_mode=clone:stop=-1,{sc.SDR_TAIL}"
     silence = ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
@@ -109,19 +111,21 @@ def segment_job(seg, items, fps, size, sc, footage):
         return Segment({"name": seg["id"], "inputs": inputs, "graph": graph, "video": "v", "audio": "a",
                         "frames": str(frames)}, frames, lambda t: t - start)
     parts = footage.kept_ranges(seg, fps)
-    start, end = parts[0][0], max(a + d for a, d in parts)
+    start, end = min(a for a, _ in parts), max(a + d for a, d in parts)
     inputs = ["-ss", f"{start:.4f}", "-t", f"{end - start + 0.1:.4f}", "-i", str(path)]
     sound = bool(info.get("has_audio"))
     if not sound:
         inputs += silence
     graph, pairs = [], ""
     for k, (a, d) in enumerate(parts):
-        t0 = a - start
-        graph.append(f"[0:v]trim=start={t0:.4f}:duration={d:.4f},setpts=PTS-STARTPTS[v{k}]")
+        f0, n = round((a - start) * fps), round(d * fps)
+        graph.append(f"[0:v]fps={fps}:start_time=0,trim=start_frame={f0}:end_frame={f0 + n},setpts=PTS-STARTPTS[v{k}]")
         pairs += f"[v{k}]"
         if sound:
-            graph.append(f"[0:a]atrim=start={t0:.4f}:duration={d:.4f},asetpts=PTS-STARTPTS,aresample=48000,"
-                         f"aformat=channel_layouts=stereo,afade=t=in:d={FADE},afade=t=out:st={d - FADE:.4f}:d={FADE}[a{k}]")
+            s0, ns = round(f0 * RATE / fps), round(n * RATE / fps)
+            graph.append(f"[0:a]aresample={RATE}:first_pts=0,aformat=channel_layouts=stereo,"
+                         f"atrim=start_sample={s0}:end_sample={s0 + ns},asetpts=N/SR/TB,"
+                         f"afade=t=in:d={FADE},afade=t=out:st={n / fps - FADE:.4f}:d={FADE}[a{k}]")
             pairs += f"[a{k}]"
     head = sc.sdr_head(info.get("color_space"), info.get("width"), info.get("height"))
     graph.append(f"{pairs}concat=n={len(parts)}:v=1:a={int(sound)}[vc]" + ("[ac]" if sound else ""))
@@ -135,27 +139,48 @@ def loudnorm_json(stderr):
     return json.loads(stderr[stderr.rfind("{"):stderr.rfind("}") + 1])
 
 
+def gate(seg, default_mute):
+    if seg.get("mute", default_mute):
+        return "volume=0"
+    return f"volume={seg['gain_db']}dB" if seg.get("gain_db") else "anull"
+
+
+def voice_graph(segs, counts, fps, default_mute):
+    runs, at = [], 0
+    for seg, n in zip(segs, counts):
+        how = gate(seg, default_mute)
+        if runs and runs[-1][0] == how:
+            runs[-1][1] = at + n
+        else:
+            runs.append([how, at + n])
+        at += n
+    if len(runs) == 1:
+        return [f"[0:a]{runs[0][0]}[voice]"]
+    cuts = "|".join(str(round(end * RATE / fps)) for _, end in runs[:-1])
+    graph = [f"[0:a]asegment=samples={cuts}" + "".join(f"[g{i}]" for i in range(len(runs)))]
+    graph += [f"[g{i}]{how}[h{i}]" for i, (how, _) in enumerate(runs)]
+    graph.append("".join(f"[h{i}]" for i in range(len(runs))) + f"concat=n={len(runs)}:v=0:a=1[voice]")
+    return graph
+
+
+def measure(path):
+    err = run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-af", "ebur128=peak=true", "-f", "null", "-"]).stderr
+    tail = err[err.rfind("Summary:"):]
+    return tuple(float(re.search(rf"{key}:\s+(-?inf|-?[\d.]+)", tail).group(1)) for key in ("I", "Peak"))
+
+
 def mix(cat, edl, segs, counts, fps, lufs, out, sc):
     total = sum(counts)
-    default_mute = bool(edl.get("mute"))
-    gates, t = [], 0
-    for seg, n in zip(segs, counts):
-        span = f"enable='gte(t,{t / fps:.4f})*lt(t,{(t + n) / fps:.4f})'"
-        if seg.get("mute", default_mute):
-            gates.append(f"volume=0:{span}")
-        elif seg.get("gain_db"):
-            gates.append(f"volume={seg['gain_db']}dB:{span}")
-        t += n
     inputs = ["-i", cat]
-    graph = [f"[0:a]{','.join(gates) or 'anull'}[voice]"]
+    graph = voice_graph(segs, counts, fps, bool(edl.get("mute")))
     music = edl.get("music") or {}
     if music.get("file"):
         bed = Path(music["file"]) if Path(music["file"]).is_absolute() else ROOT / music["file"]
         if not bed.exists():
             sys.exit(f"music file not found: {bed}")
-        inputs += ["-ss", f"{float(music.get('start', 0)):.3f}", "-i", bed]
-        graph.append(f"[1:a]aresample=48000,aformat=channel_layouts=stereo,volume={music.get('gain_db', 0)}dB,"
-                     f"{sc.audio_fit(total, fps)}[bed]")
+        inputs += ["-ss", f"{float(music.get('offset', 0)):.3f}", "-i", bed]
+        graph.append(f"[1:a]aresample={RATE},aformat=channel_layouts=stereo,volume={music.get('gain_db', 0)}dB,"
+                     f"adelay=delays={round(float(music.get('start', 0)) * RATE)}S:all=1,{sc.audio_fit(total, fps)}[bed]")
         if music.get("duck", True):
             graph += ["[voice]asplit[voice][key]",
                       "[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[bed]"]
@@ -176,8 +201,20 @@ def mix(cat, edl, segs, counts, fps, lufs, out, sc):
     out.parent.mkdir(parents=True, exist_ok=True)
     run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex",
          ";".join(graph) + f";[mix]{norm}{sc.audio_fit(total, fps)}[o]", "-map", "[o]",
-         "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2", out])
+         "-c:a", "pcm_s16le", "-ar", str(RATE), "-ac", "2", out])
     return out
+
+
+def srt_time(t):
+    ms = round(t * 1000)
+    return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+
+
+def write_srt(timed, path):
+    lines = [f"{i}\n{srt_time(t0)} --> {srt_time(t1)}\n{text}\n"
+             for i, (t0, t1, text) in enumerate(sorted(timed), 1)]
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
 
 
 def main():
@@ -212,15 +249,18 @@ def main():
     if unknown:
         sys.exit("subtitles name segments that are not in edl.json: " + ", ".join(unknown))
 
+    items = footage.manifest_items(sorted((ROOT / "footage").glob("*.json")))
     started = time.monotonic()
     pngs, drawn = sc.subtitle_pngs([(c["text"], f"{c.get('style', 'sub')}@{full[0]}x{full[1]}") for c in cues],
                                    subs.render, HERE / "build" / "subs_png", code_files=[HERE / "subs.py"])
-    items = load_items()
-    jobs, counts = [], []
+    jobs, counts, timed = [], [], []
     for seg in segs:
         job, frames, to_local_t = segment_job(seg, items, fps, size, sc, footage)
         mine = [(png, x, y, to_local_t(c["t0"]), to_local_t(c["t1"])) for c, (png, x, y) in zip(cues, pngs) if c["seg"] == seg["id"]]
         job["video"] = sc.overlay_subs(job["inputs"], job["graph"], job["video"], mine, 0.0, fps, scale)
+        at = sum(counts) / fps
+        timed += [(at + to_local_t(c["t0"]), at + min(to_local_t(c["t1"]), frames / fps), c["text"])
+                  for c in cues if c["seg"] == seg["id"] and c.get("style", "sub") == "sub"]
         jobs.append(job)
         counts.append(frames)
     done = sc.encode_segments(jobs, build, venc)
@@ -228,12 +268,22 @@ def main():
     cat = sc.concat_copy([p for p, _ in done], build / "cat.mov")
     if a.mix:
         mixed = Path(a.mix).resolve()
+        heard = sc.stream_durations(mixed).get("audio", 0.0)
+        if heard < (sum(counts) - 0.5) / fps:
+            sys.exit(f"믹스가 그림보다 짧다: {mixed} {heard:.2f}초 < {sum(counts) / fps:.2f}초")
     else:
         mixed = mix(cat, edl, segs, counts, fps, a.lufs, build / "mix.wav" if a.preview else ROOT / "audio" / "mix.wav", sc)
     watch = sc.mux(cat, mixed, build / "edit.mp4")
+    (build / "edit.srt").unlink(missing_ok=True)
+    srt = write_srt(timed, build / "edit.srt") if timed else None
+    loud, peak = measure(mixed)
     print(f"다시 만든 구간 {len(rebuilt)}/{len(jobs)}: {', '.join(rebuilt) or '없음'} · 자막 그림 {drawn}장 · "
           f"{sum(counts)}프레임 {sum(counts) / fps:.2f}초 · {time.monotonic() - started:.1f}초 걸림")
-    for p in (cat, mixed, watch):
+    print(f"믹스 {loud:.1f} LUFS · 피크 {peak:.1f} dBFS")
+    if not a.mix and abs(loud - a.lufs) > 1:
+        print(f"  목표 {a.lufs:g} LUFS와 {loud - a.lufs:+.1f} LU 다르다. 다이내믹이 넓거나 거의 무음인 믹스에서 생긴다. "
+              "음악 gain_db·구간 gain_db로 고르게 맞춘 뒤 다시 렌더한다")
+    for p in filter(None, (cat, mixed, watch, srt)):
         print(f"  {p}")
 
 

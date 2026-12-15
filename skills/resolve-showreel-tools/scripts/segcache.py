@@ -85,8 +85,18 @@ def _draw_job(job):
     x0 -= x0 % 2
     y0 -= y0 % 2                       # even offsets keep yuv420p chroma aligned
     crop = (np.clip(rgba[y0:y1, x0:x1], 0, 1) * 255 + 0.5).astype("uint8")
-    Image.fromarray(crop, "RGBA").save(path)
-    Path(path).with_suffix(".json").write_text(json.dumps([int(x0), int(y0)]))
+    png, where = Path(path), Path(path).with_suffix(".json")
+    Image.fromarray(crop, "RGBA").save(png.with_suffix(".tmp.png"))
+    where.with_suffix(".tmp.json").write_text(json.dumps([int(x0), int(y0)]))
+    png.with_suffix(".tmp.png").replace(png)
+    where.with_suffix(".tmp.json").replace(where)
+
+
+def _placed(png):
+    try:
+        return json.loads(png.with_suffix(".json").read_text()) if png.exists() else None
+    except (OSError, ValueError):
+        return None
 
 
 def subtitle_pngs(lines, draw, cache_dir, code_files=(), workers=4):
@@ -105,13 +115,13 @@ def subtitle_pngs(lines, draw, cache_dir, code_files=(), workers=4):
         if not str(text).strip():
             sys.exit(f"subtitle line is empty ({style!r}): remove it or give it text")
         png = cache_dir / (hashlib.sha1(f"{code}|{style}|{text}".encode()).hexdigest()[:16] + ".png")
-        if not (png.exists() and png.with_suffix(".json").exists()):
+        if _placed(png) is None:
             jobs[png] = (draw, text, style, str(png))
         pngs.append(png)
     if jobs:
         with ProcessPoolExecutor(min(workers, len(jobs))) as ex:
             list(ex.map(_draw_job, jobs.values()))
-    return [(p, *json.loads(p.with_suffix(".json").read_text())) for p in pngs], len(jobs)
+    return [(p, *_placed(p)) for p in pngs], len(jobs)
 
 
 def overlay_subs(inputs, graph, video, cues, start, fps, scale=1.0, fade=0.10):
@@ -203,10 +213,21 @@ def stream_params(path):
     return found
 
 
+def stream_spans(path):
+    r = run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,start_time,duration", "-of", "json", path])
+    return {st["codec_type"]: (_seconds(st.get("start_time")), _seconds(st.get("duration")))
+            for st in json.loads(r.stdout)["streams"]}
+
+
+def _seconds(text):
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+
 def stream_durations(path):
-    r = run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "json", path])
-    return {st["codec_type"]: float(st["duration"]) for st in json.loads(r.stdout)["streams"]
-            if st.get("duration") not in (None, "N/A")}
+    return {kind: d for kind, (_, d) in stream_spans(path).items() if d is not None}
 
 
 def check_joinable(files):
@@ -228,10 +249,14 @@ def check_joinable(files):
                 if a[k] != b[k]:
                     bad.append(f"{f.name}: {kind}.{k} {b[k]} != {a[k]} ({files[0].name})")
     for f in files:
-        d = stream_durations(f)
-        if "audio" in d and "video" in d and abs(d["audio"] - d["video"]) > 0.001:
-            bad.append(f"{f.name}: audio {d['audio']:.4f}s != video {d['video']:.4f}s;"
-                       " end the sound chain with audio_fit(frames, fps)")
+        spans = stream_spans(f)
+        if any(None in span for span in spans.values()):
+            bad.append(f"{f.name}: a stream has no start time or duration")
+        elif "audio" in spans and "video" in spans:
+            (a0, ad), (v0, vd) = spans["audio"], spans["video"]
+            if abs(a0 - v0) > 0.001 or abs(ad - vd) > 0.001:
+                bad.append(f"{f.name}: audio {a0:.4f}s+{ad:.4f}s != video {v0:.4f}s+{vd:.4f}s;"
+                           " end the sound chain with audio_fit(frames, fps)")
     if bad:
         sys.exit("segments cannot be joined by stream copy:\n  " + "\n  ".join(bad)
                  + "\nRe-encode the odd segments with the same VENC and fps, ending the picture chain"

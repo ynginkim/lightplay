@@ -100,7 +100,7 @@ python3 $S/new_project.py <프로젝트> --ratio 16:9 --duration 60 [--fonts "Ha
 
 1. 로컬 엔진을 찾는다. 환경 변수 `STT_TOOL`이 가리키는 실행 파일, 없으면 작업 폴더(와 상위 폴더)의 `tools/stt/stt` 순서다. 작업 폴더 문서가 다른 위치를 정했으면 그것을 따른다.
 2. 찾으면 `<엔진> <파일…> --out <프로젝트>/stt/ [--expect-file 원고]`로 받아쓴다. 결과 JSON의 `words`는 `{text, start, end, type}`이고 Scribe와 같은 모양이다. `quality.verdict`가 `ok`면 쓰고, `check`는 걸린 항목을 보고 정하고, `scribe`면 3으로 간다.
-3. 엔진이 없거나 판정이 나쁘면 Scribe다. 음성 길이와 파일 수, 유료라는 점을 알리고 승인받은 뒤 `python3 $S/eleven.py stt <파일> --json <프로젝트>/stt/<이름>.eleven.json`을 실행한다. 화자를 나눠야 하면 처음부터 Scribe를 제안한다.
+3. 엔진이 없거나 판정이 나쁘면 Scribe다. 음성 길이와 파일 수, 유료라는 점을 알리고 승인받은 뒤 `python3 $S/eleven.py stt <파일> --json <프로젝트>/stt/<id>.eleven.stt.json`을 실행한다. 영상 파일을 주면 소리만 뽑아(모노 16 kHz, 메타데이터 없음) 올린다. 그림과 위치 정보는 올라가지 않는다. 화자를 나눠야 하면 처음부터 Scribe를 제안한다.
 
 확인용 받아쓰기에는 원고를 철자 힌트(prompt)로 주지 않는다. 구간을 통째로 빠뜨릴 수 있다. 원고는 대조용으로만 넘긴다.
 

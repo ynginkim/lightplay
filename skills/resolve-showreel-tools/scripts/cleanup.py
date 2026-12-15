@@ -109,7 +109,8 @@ Item = namedtuple("Item", "rule rel size")
 
 def referenced_music(root):
     keep = set()
-    docs = [f for pattern in ("script*.json", "timeline*.json", "versions/*/script*.json", "versions/*/timeline*.json")
+    docs = [f for pattern in ("script*.json", "timeline*.json", "versions/*/script*.json", "versions/*/timeline*.json",
+                                    "edit/**/edl.json")
             for f in root.glob(pattern)]
     for doc in sorted(docs):
         try:

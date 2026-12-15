@@ -41,7 +41,7 @@ def loud(path):
     r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128=peak=true", "-f", "null", "-"],
                        capture_output=True, text=True).stderr
     s = r[r.rfind("Summary:"):]
-    g = lambda k: float(re.search(k + r":\s+(-?[\d.]+)", s).group(1)) if re.search(k + r":\s+(-?[\d.]+)", s) else None
+    g = lambda k: float(m.group(1)) if (m := re.search(k + r":\s+(-?inf|-?[\d.]+)", s)) else None
     return g("I"), g("LRA"), g("Peak")
 
 
@@ -135,9 +135,10 @@ def main():
             flags = []
             if v.get("pix_fmt") != "yuv420p" or v.get("color_range") not in ("tv", None):
                 flags.append("색 범위(yuv420p/tv 아님)")
-            tol = 1.0 + peak_cut.get(f, 0.0)
-            if au and I is not None and not (a.lufs - tol <= I <= a.lufs + tol):
-                flags.append(f"음량 {I} LUFS(목표 {a.lufs:g}±{tol:g})")
+            if peak_cut.get(f):
+                spec += f" (피크 때문에 소리를 {peak_cut[f]:.1f}dB 낮춤)"
+            if au and I is not None and not (a.lufs - 1 <= I <= a.lufs + 1):
+                flags.append(f"음량 {I} LUFS(목표 {a.lufs:g}±1)")
             if au and TP is not None and TP > -1.0:
                 flags.append(f"피크 {TP}dBFS(목표 ≤ -1)")
             if flags:
