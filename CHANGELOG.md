@@ -17,9 +17,13 @@ Changes are grouped using [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - `cleanup.py`가 편집 구간 캐시(`edit/` 아래 모든 `build/`)를 후속 작업용 후보로 분류하고, 그 안의 최종 믹스(`mix*.wav`, 스템 제외)는 남긴다.
 - adapter `assets/edit/`: 바로 돌릴 수 있는 편집 렌더 템플릿(`render.py`, `subs.py`). 촬영본 점프컷, 사진, 생성 클립, 자막, 음악 덕킹, 2패스 `loudnorm` 믹스(`audio/mix.wav`)를 처리하고 바뀐 구간만 다시 만든다. `--mix`로 이미 만든 믹스를 얹는다.
 - `scripts/test_footage.py`: 합성 미디어로 색 행렬, 구간 소리 길이, 잇기, 캐시 정리, 정규화, 납품 사본, 렌더 템플릿을 검사한다. CI에서 돌린다.
+- preflight가 버전을 읽지 못한 op55 설치본에 갱신 명령을 고칠 것으로 보인다. 실행은 막지 않는다.
 - plan-video에 편집 영상 요청 읽기, 장르 기준표, 레퍼런스 다루기를, prepare-video-audio에 사용자가 준 음원 분석을, critique-video에 편집 점검을, deliver-video에 편집 영상 마감을 더한다. revise-video의 무효화 표에 편집·생성 클립 행을 더한다.
 
 ### Fixed
+- op55의 두 진입(`btv-mode`, 베타 `mz-mode`)을 문서에 적고 어느 쪽도 중첩하지 않는다고 밝혔다. `op55-mode` 사본을 정리하는 명령을 안내에 더했다.
+- music.md가 빈틈을 악보 gaps에 넣고 다시 렌더하라고만 해서, compose가 쓰지 않으면 같은 WAV가 나오던 점을 적었다. 다시 렌더한 WAV의 hash가 같으면 반영되지 않은 것이다.
+- DESIGN.md의 낡은 두 줄(op55 0.2.0 릴리스 전, adapter 이름을 op55 `verify.py`가 쓴다).
 - 색 행렬 태그가 없는 HD 영상의 색이 구간 렌더에서 조금 바뀌던 문제. `segcache.sdr_head`가 BT.709로 읽게 하고 `footage.py conform`·`share_copy.py`도 쓴다. `footage.py probe`가 `color_space`를 적는다.
 - 구간 소리가 그림보다 짧거나 길면 이을 때마다 어긋남이 쌓이던 문제. `segcache.audio_fit`으로 맞추고, `check_joinable`이 1ms 넘게 다르면 멈춘다.
 - `footage.py normalize`가 생성 클립 맞춤 사본을 원본으로 되돌리고, 다시 돌릴 때마다 사본을 새로 써서 구간 캐시를 무효로 만들던 문제. 원본보다 새 사본은 두고(`--force`로 다시), `.part`에 쓴 뒤 이름을 바꾼다.

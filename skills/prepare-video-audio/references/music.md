@@ -16,9 +16,9 @@ ElevenLabs가 실패하거나 사용 불가하면, 사용자가 op55를 허용�
 
 1. adapter가 찾은 `O`와 설치된 op55 skill 목록을 확인한다. op55 도구 skill의 output-contract.md를 읽고 공개 출력·CLI 계약을 확인한다. 이 문서가 없는 기존 resolve-op55-tools 설치본은 현재 work skill 문서와 실제 산출물로 수락 조건을 확인한다. 기존 제작노트의 경로도 단서로 쓴다. 설치본의 도구 안내에서 작곡·렌더·검수 문서를 찾아 읽는다. 현재 이름의 예는 `resolve-op55-tools`, `op55-compose`, `op55-render`, `op55-verify`다. 이름·폴더·명령은 발견한 설치본 문서로 확정한다.
 2. 이 skillset의 scripts는 `S`, op55 scripts는 `O`로 구분한다. op55 문서가 쓰는 변수는 그 문서 기준이다. 도구와 문서가 서로 다른 설치본이면 실행하지 않는다. 확인한 `O`를 `OP55_SCRIPTS`로 preflight에 전달한다.
-3. 길이, `concept.md`의 구간·에너지·강세, 나레이션 시각·빈틈을 넘긴다. op55 문서에 따라 큐 시트·격자·악보를 만들고 렌더·검수한다. 이 작업 안에서 op55의 mode를 새 진행 관리자로 시작하지 않는다.
+3. 길이, `concept.md`의 구간·에너지·강세, 나레이션 시각·빈틈을 넘긴다. op55 문서에 따라 큐 시트·격자·악보를 만들고 렌더·검수한다. 이 작업 안에서 op55의 어떤 mode(`btv-mode`, 베타 `mz-mode`)도 새 진행 관리자로 시작하지 않는다.
 4. 생성한 `score.mjs`, `music.wav`, `analysis.json`, `music.meta.json`을 확인한다. 검수의 수치·그림을 읽는다. 현재 알려진 verify는 미달이어도 exit 0이므로 종료 코드만으로 성공을 정하지 않는다. 설치본의 실제 판정 계약을 확인한다.
-5. `timeline.json`의 나레이션 start·end에서 1.2초 이상 빈틈을 구하고 음악 시작값을 반영한 음악 기준 시각으로 op55 악보의 gaps에 전달해 다시 렌더한다. op55 검수는 음악 파일만 검사한다. 설치본에 옛 영상 믹스 절차가 남아 있어도 실행하지 않는다. 나레이션 대 배경 검사는 아래 공통 믹스 단계가 맡는다.
+5. `timeline.json`의 나레이션 start·end에서 1.2초 이상 빈틈을 구하고 음악 시작값을 반영한 음악 기준 시각으로 op55 악보의 gaps에 전달하고, 악보의 compose가 그 빈틈을 쓰게 한 뒤 다시 렌더한다. op55는 gaps를 meta에 기록만 하므로 compose가 쓰지 않으면 같은 WAV가 나온다. 다시 렌더한 WAV의 hash가 이전과 같으면 빈틈이 반영되지 않은 것이다. op55 검수는 음악 파일만 검사한다. 설치본에 옛 영상 믹스 절차가 남아 있어도 실행하지 않는다. 나레이션 대 배경 검사는 아래 공통 믹스 단계가 맡는다.
 
 op55가 쓴 정확한 `analysis.json`은 그대로 쓴다. `music_tools.py analyze`로 격자를 다시 추정하지 않는다. `music.meta.json`의 credits가 있으면 영상과 납품 보고로 전달한다. 설치본의 도구 skill metadata.version 또는 `node "$O/render.mjs" --version`으로 읽은 op55 버전과 실제 경로를 제작노트에 기록한다. 둘 다 없으면 "버전 미확인"이라고 적는다. 이 값으로 버전을 차단하지 않는다. 한 제작 작업 도중 설치본을 갱신하지 않는다.
 

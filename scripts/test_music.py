@@ -71,6 +71,29 @@ class MusicDiscoveryTests(unittest.TestCase):
         self.assertIn("npx skills@1.7.4 add ynginkim/op55", guidance)
         self.assertIn("npx skills@1.7.4 remove op55", guidance)
 
+    def test_unknown_version_suggests_an_update_without_blocking(self):
+        scripts = self.install(self.project / ".agents/skills")
+        output = StringIO()
+        with patch.object(eleven, "api_key", return_value=None), \
+                patch.object(preflight, "run", return_value=(0, "fixture tool")), \
+                patch.object(sys, "argv", ["preflight.py", "--json"]), redirect_stdout(output):
+            preflight.main()
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["caps"]["music"], str(scripts))
+        self.assertIsNone(report["caps"]["op55_version"])
+        self.assertIn("npx skills@1.7.4 add ynginkim/op55", " ".join(report["fix"]))
+
+    def test_known_version_adds_no_update_hint(self):
+        scripts = self.install(self.project / ".agents/skills")
+        output = StringIO()
+        with patch.object(eleven, "api_key", return_value=None), \
+                patch.object(preflight, "run", return_value=(0, "op55 0.2.0")), \
+                patch.object(sys, "argv", ["preflight.py", "--json"]), redirect_stdout(output):
+            preflight.main()
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["caps"]["op55_version"], "0.2.0")
+        self.assertFalse(any("op55" in f for f in report["fix"]))
+
     def test_home_codex_install(self):
         scripts = self.install(self.home / ".agents/skills")
         self.assertEqual(preflight.find_op55(), scripts)
