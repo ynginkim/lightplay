@@ -17,6 +17,8 @@ sys.path.insert(0, str(S))
 import segcache as sc  # noqa: E402
 import footage  # noqa: E402
 
+CAN_TONE_MAP = bool(shutil.which("avconvert") or footage.has_filter("zscale"))
+
 
 def ff(*args):
     subprocess.run(["ffmpeg", "-v", "error", "-y", *map(str, args)], check=True)
@@ -234,7 +236,7 @@ class FootageTests(Work):
         with self.assertRaises(SystemExit):
             footage.manifest_items(sorted((self.tmp / "footage").glob("*.json")))
 
-    @unittest.skipUnless(shutil.which("avconvert") or footage.has_filter("zscale"), "no HDR to SDR tool here")
+    @unittest.skipUnless(CAN_TONE_MAP, "no HDR to SDR tool here")
     def test_conform_tone_maps_hdr_and_unsqueezes_pixels(self):
         gen = self.tmp / "gen"
         gen.mkdir()
@@ -391,7 +393,7 @@ class DeliveryTests(Work):
                                  capture_output=True, text=True).stdout.strip()
             self.assertEqual(got, want, profile)
 
-    @unittest.skipUnless(shutil.which("avconvert") or footage.has_filter("zscale"), "no HDR to SDR tool here")
+    @unittest.skipUnless(CAN_TONE_MAP, "no HDR to SDR tool here")
     def test_share_copy_tone_maps_an_hdr_master(self):
         src = self.tmp / "hlg.mp4"
         ff("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=0.5,"
