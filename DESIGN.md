@@ -194,7 +194,6 @@ mode 이름은 `showreel-mode`로 확정했다(2026-10-24 사용자 결정). 같
 | Gemini API(Veo) 경로 | unverified | 사용자가 키와 비용을 승인한 첫 사례에서 단가·출력 규격 확인 |
 | 생성 클립을 엔진 장면 안에서 재생 | unverified | 엔진 장면에 짧은 영상을 넣고 두 번 렌더해 프레임 차이를 잰다. 그 전에는 장면 사이 구간으로만 쓴다 |
 | 모션 영상에 생성 클립을 잇는 결합(`render.mjs --from --to`, 렌더 템플릿 `--mix`) | unverified | 생성 클립이 든 모션 영상 한 편에서 장면 자리, 이음 프레임, 믹스 시각을 확인 |
-| 편집 도구 검사의 ffmpeg 6.1 결과 | unverified | push 뒤 CI의 `test_footage.py` 결과를 본다 |
-| 다른 OS의 HDR·HEIC 경로 | unverified | Linux에서 ffmpeg zscale 톤매핑과 libheif로 같은 재료 시트를 만들어 macOS 결과와 비교 |
+| 다른 OS의 HDR·HEIC 경로 | 일부 확인 | CI(ubuntu)에서 합성 HLG 클립을 ffmpeg zscale로 톤매핑하는 시험이 통과한다. 실제 촬영본의 재료 시트를 macOS 결과와 비교하는 일과 libheif 경로가 남았다 |
 | 생성물 사용 범위(서비스 약관) | unverified | 공개 배포 영상에서 사용자가 서비스 약관을 확인 |
 | 원본 엔진·과거 메타데이터의 정보 부재 | 프로젝트별 미확인 | Git·보관본·제작노트·장면 설정 또는 사용자 확인으로 원래 값을 확보. 확인하지 못한 정보를 복원 완료로 보고하지 않음 |

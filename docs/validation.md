@@ -78,9 +78,9 @@
 | 마감과 사본 | PASS | `finish.py --lufs -16`과 `qa_check.py --lufs -16`이 −16 LUFS를 통과로 판정. `share_copy.py` 세 프로필의 규격(H.264 High, 레벨은 크기·fps로, HEVC hvc1), 음량, SSIM 확인. 1080p30은 실제 카톡 공유본과 같은 레벨 4.1이고, 1080p60 마스터는 상영용 4.2, 카톡용 30fps 4.1로 나온다 |
 | 구간 캐시 호환 | PASS | `_signature`, `encode_segment`, `VENC_*`, `COLOR`, `AENC_SEG`가 작업 폴더의 원본과 같다. 기존 프로젝트의 캐시 이름이 바뀌지 않는다 |
 | 리뷰 18건 수정 | PASS | 맥락을 분리한 리뷰가 찾은 18건을 고쳤다. `test_footage.py` 14개가 고치기 전 커밋 a34ae1d에서 모두 실패하고(실패 7, 오류 7) 고친 뒤 모두 통과한다. `test_cleanup.py`의 새 행은 고치기 전 규칙에서 실패한다 |
-| 교차 리뷰 30건 수정 | PASS | 다른 모델(Codex)의 읽기 전용 리뷰가 찾은 30건을 고쳤다. 새 시험은 커밋 20952ee의 코드에서 실패하는 것을 봤다. 점프컷 뒤 자막 시각과 두 소리를 보는 시험 하나는 회귀 방지용이라 그때도 통과한다. 고친 뒤 `test_footage.py` 38개, `test_cleanup.py` 통과. HDR 시험은 이 컴퓨터의 `avconvert`로 돌렸고 CI에서는 `zscale`이 없으면 건너뛴다 |
+| 교차 리뷰 30건 수정 | PASS | 다른 모델(Codex)의 읽기 전용 리뷰가 찾은 30건을 고쳤다. 새 시험은 커밋 20952ee의 코드에서 실패하는 것을 봤다. 점프컷 뒤 자막 시각과 두 소리를 보는 시험 하나는 회귀 방지용이라 그때도 통과한다. 고친 뒤 `test_footage.py` 38개, `test_cleanup.py` 통과. HDR 시험은 이 컴퓨터에서는 `avconvert`로, CI에서는 `zscale`로 돈다 |
 | 렌더 템플릿 | PASS | `assets/edit/`로 편집 fixture를 다시 렌더했다. 363프레임 12.10초, −16.0 LUFS, −2.0 dBTP, 카톡 사본 2.6MB SSIM 0.986. 자막 없는 구간은 이전 렌더와 같은 프레임 위치(SSIM 0.971~0.988, 한 프레임 밀면 내려감). 합성 프로젝트에서 점프컷 뒤 원본 시각, 두 줄 한글 자막, 세로 사진 여백을 프레임으로 봤다. 손대지 않고 다시 돌리면 다시 만든 구간 0. 교차 리뷰 수정 뒤 다시 렌더한 그림은 이전과 같다(SSIM 1.000), −16.0 LUFS, −2.0 dBTP, 카톡 사본 SSIM 0.986 |
-| ffmpeg 6.1(CI) | unverified | `test_footage.py`는 이 컴퓨터의 ffmpeg 8.1에서만 돌렸다. CI(ubuntu, apt ffmpeg)에서의 결과는 push 뒤에 본다 |
+| CI(ubuntu, ffmpeg 8.0.1) | PASS | `test_footage.py` 39개가 건너뜀 없이 통과한다. 처음 돌린 CI에서 덕킹 믹스의 음악이 중간에 끊기는 실패가 4번 중 3번 났다. 말 입력이 음악보다 늦게 처리될 때 생기는 일이라 이 컴퓨터에서는 `-readrate`로 말 입력을 늦춰 재현했다. 두 입력을 무음으로 늘이는 수정 뒤 CI 4번이 모두 통과했다 |
 | 사람 판정 | unverified | 새 playbook으로 만든 편집 영상의 전체 시청·청취, 카톡 사본의 실제 기기 재생, 새 세션에서 `video-mode` 진입 |
 
 ## 하지 않은 것
