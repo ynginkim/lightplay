@@ -58,7 +58,7 @@ disable-model-invocation: false
 
 ## 경계
 
-- 음악 경로는 prepare-video-audio가 선택한다. op55가 기본이고, 선택한 ElevenLabs Music BYOK와 내장 합성 fallback을 제공한다. op55를 쓰면 현재 설치본 문서와 파일 계약으로 연결하고 mode를 중첩 호출하지 않는다. 사용자가 준 음원은 새로 만들지 않고 분석만 한다.
+- 음악 경로는 prepare-video-audio가 선택한다. op55가 기본이고, 선택한 ElevenLabs Music BYOK와 내장 합성 fallback을 제공한다. op55를 쓰면 현재 설치본 문서와 파일 계약으로 연결하고 op55의 어떤 mode도 중첩 호출하지 않는다. 사용자가 준 음원은 새로 만들지 않고 분석만 한다.
 - 생성형 비디오는 generate-clips로만 만든다. 실존 인물의 얼굴·목소리·입모양은 생성하지 않는다. 생성과 유료 받아쓰기는 비용을 알리고 승인받은 묶음만 실행한다.
 - 사용자 재료의 원본은 읽기만 한다. 모든 작업 파일은 프로젝트 폴더 안에 둔다. 비용·라이선스·삭제 같은 hard constraint는 각 leaf에도 있어 leaf를 직접 불러도 지켜진다.
 - 같은 문제를 두 번 겪으면 그 일을 맡은 leaf의 references에 적는다. 새 흐름·기술·판단으로 남길 성공 경험은 사용자가 부를 때만 정리한다.

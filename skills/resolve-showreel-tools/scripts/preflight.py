@@ -107,6 +107,8 @@ def main():
     row("BGM 스킬(op55)", op55 is not None and banks,
         f"{op55} (op55 {version or '버전 미확인'}, 사운드뱅크 {'있음' if banks else '없음'})" if op55 else "없음 또는 지원하지 않는 옛 설치본",
         "npx skills@1.7.4 add ynginkim/op55로 설치. 옛 op55 사본은 npx skills@1.7.4 remove op55로 제거(전역이면 -g)" if op55 is None else f"node {op55}/setup.mjs")
+    if op55 and version is None:
+        fix.append("BGM 스킬(op55): 버전 미확인. 0.2.0 이전 설치본일 수 있다. npx skills@1.7.4 add ynginkim/op55로 갱신한다(실행을 막지는 않음)")
     caps["music"] = str(op55) if op55 else None
     caps["op55_version"] = version
 
