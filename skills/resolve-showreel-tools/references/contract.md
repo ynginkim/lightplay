@@ -83,11 +83,12 @@
 | `stt/*.stt.json` | prepare-footage(받아쓰기) | edit-footage(점프컷·자막 시각), critique-video(대조) |
 | `audio/*_analysis.json` | prepare-video-audio(`music_tools.py analyze`) | edit-footage(박 격자) |
 | `gen/prompts.md`, `gen/takes.md`, `gen/outputs/`, `gen/sheet.jpg` | generate-clips | prepare-footage(맞춤), 제작노트 |
-| `edit/edl.json`, `edit/subtitles.json` | edit-footage | 프로젝트 `edit/render.py`, critique-video |
-| `edit/render.py`와 그림 모듈 | edit-footage(프로젝트마다 작성, `segcache.py`를 불러 씀) | 다시 렌더 |
-| `edit/build/` | 구간 렌더(구간 캐시, 자막 그림, 잇기, 믹스) | deliver-video. 정리 때 "후속 작업용" |
+| `edit/edl.json`, `edit/subtitles.json` | edit-footage | 프로젝트 `edit/render.py`, 스토리보드, critique-video |
+| `edit/render.py`, `edit/subs.py` | edit-footage(`$S/../assets/edit/`를 복사해 고침, `segcache.py`를 불러 씀) | 다시 렌더 |
+| `edit/build/` | 구간 렌더(구간 캐시, 자막 그림, 잇기, 확인용 `edit.mp4`) | deliver-video(`cat.mov`). 정리 때 "후속 작업용" |
+| `audio/mix.wav` | 구간 렌더의 믹스 | deliver-video(`finish.py --audio`, `share_copy.py --audio`). 최종 믹스라 보존한다 |
 
-기본 형식은 아래와 같고, 프로젝트가 필요한 필드를 더해도 된다. `edl.json`의 구간 하나는 `{id, kind: shot|photo|generated|card, src, in, out, frames, gain_db, note}`다. `src`는 manifest의 `id`나 프로젝트 기준 경로, `in`·`out`은 원본 클립 기준 초, `frames`는 이 구간이 차지할 프레임 수다. `subtitles.json`의 줄은 `{seg, t0, t1, text, style}`이고 `t0`·`t1`은 그 구간 원본 기준 초다.
+기본 형식은 아래와 같고, 프로젝트가 필요한 필드를 더해도 된다. `edl.json`은 `{fps, size, mute, music, rules, segments}`다. `music`은 `{file, start, gain_db, duck}`, `rules`는 사용자가 말한 배치 규칙의 문장 목록이다(JSON에는 주석이 없다). 맨 위 `mute`는 모든 구간의 기본값이다. 구간 하나는 `{id, kind: shot|photo|generated|card, src, in, out, keep, frames, gain_db, mute, note}`다. `id`는 겹치지 않는다. `src`는 manifest의 `id`나 프로젝트 기준 경로, `in`·`out`은 원본 클립 기준 초, `keep`은 점프컷이 남기는 원본 구간 `[[a, b], …]`(없으면 `[in, out]`), `frames`는 이 구간이 차지할 프레임 수(없으면 `keep` 조각의 프레임 합, 사진은 `out - in`)다. `gain_db`와 `mute`는 믹스에서만 쓴다. `subtitles.json`의 줄은 `{seg, t0, t1, text, style}`이고 `t0`·`t1`은 그 구간 원본 기준 초다. 필드의 쓰임은 `$S/../assets/edit/render.py` 첫머리에 있다.
 
 ## 납품 프로필
 

@@ -17,6 +17,7 @@ Read ../resolve-showreel-tools/SKILL.md
 - 정리는 사용자가 영상을 확인하고 끝났다고 한 뒤에만 하고, 휴지통으로 옮기는 것이 기본이다. 크레딧을 쓴 `audio/vo/`·`audio/sfx/`, 최종 믹스, 음악 악보와 쓰인 음악, `assets/`, 납품본, 재현 코드, 최종 검수 기록은 옮기지 않는다.
 - 마감 출력 파일 이름을 입력 영상과 같게 두지 않는다. 새 검수가 끝날 때까지 기존 마스터를 보존한다.
 - 모든 작업 파일은 프로젝트 폴더 안에 둔다.
+- `qa_check.py --stt`는 ElevenLabs Scribe를 부르는 유료 단계다. 로컬 받아쓰기 엔진이 있으면 그것으로 먼저 확인한다. Scribe를 쓸 때는 음성 길이와 예상 사용량을 알리고 승인받은 뒤 실행한다.
 
 ## 최종 렌더·믹스·마감
 
@@ -56,18 +57,29 @@ python3 $S/render_pieces.py --dir <프로젝트>/reel --out <프로젝트>/out/v
 edit-video의 최종 구간 렌더가 끝난 뒤 쓴다. 영상은 이미 납품 화질이라 다시 인코딩하지 않는다. 음량 목표는 납품 프로필(`../resolve-showreel-tools/references/contract.md`의 "납품 프로필")로 정한다. 상영용이면 -16이다.
 
 ```bash
-python3 $S/finish.py --video <프로젝트>/edit/build/final/cat.mov --audio <프로젝트>/edit/build/mix.wav \
+python3 $S/finish.py --video <프로젝트>/edit/build/final/cat.mov --audio <프로젝트>/audio/mix.wav \
   --name "<제목>_<길이>s" --outdir <프로젝트>/out --poster <포스터로 쓸 초> --lufs <목표>
 python3 $S/qa_check.py <프로젝트>/out/<제목>_<길이>s.mp4 --lufs <목표> --edit
-python3 $S/share_copy.py <프로젝트>/out/<제목>_<길이>s.mp4 --profile screen --audio <프로젝트>/edit/build/mix.wav --ssim   # 상영 장소가 있을 때
-python3 $S/share_copy.py <프로젝트>/out/<제목>_<길이>s.mp4 --profile kakao --audio <프로젝트>/edit/build/mix.wav --ssim    # 카톡·메신저로 보낼 때
+python3 $S/share_copy.py <프로젝트>/out/<제목>_<길이>s.mp4 --profile screen --audio <프로젝트>/audio/mix.wav --ssim   # 상영 장소가 있을 때
+python3 $S/share_copy.py <프로젝트>/out/<제목>_<길이>s.mp4 --profile kakao --audio <프로젝트>/audio/mix.wav --ssim    # 카톡·메신저로 보낼 때
 ```
 
 - 마스터의 프레임 수가 편집 목록의 프레임 합계와 같은지 본다. 다르면 구간 잇기를 다시 확인한다.
 - 자동 검수의 "고칠 것"을 처리하고 최종 시트를 Read로 본다. 섬광 검사는 실사에서도 한다(플래시 전환, 반짝이 생성 클립).
-- `--edit`이면 움직임 기준(모션그래픽용)이 "확인할 것"으로 간다. 멈춘 구간이 사진·인터뷰면 그대로 두고, 촬영본 구간이 멈췄으면 재료 길이와 편집 목록을 본다.
-- 카톡 사본은 길이에 따라 `--kbps`를 바꾼다. 2분 영상은 1650k(27MB), 3분 35초 영상은 4000k(110MB)였다. 사본은 사용자가 실제 기기에서 재생해 확인하도록 요청한다.
+- `--edit`이면 모션그래픽용 움직임 기준(멈춘 화면 비율, 큰 움직임)을 쓰지 않고 1초 넘는 멈춤만 "확인할 것"에 적는다. 멈춘 구간이 사진·인터뷰면 그대로 두고, 촬영본 구간이 멈췄으면 재료 길이와 편집 목록을 본다.
+- 카톡 사본의 기본 1650k는 2분 1080p에서 27MB, SSIM 0.978이었다. 화면이 복잡해 뭉개져 보이면 `--kbps`를 올린다(3분 35초 축가는 4000k, 110MB). 받는 쪽에 크기 한도가 있으면 `--kbps`를 `한도(MB) × 8000 / 길이(초) − 소리 kbps`로 낮춘다. 사본은 사용자가 실제 기기에서 재생해 확인하도록 요청한다.
+- `share_copy.py`는 AAC로 바꾸며 true peak가 −1 dBTP를 넘으면 원본 소리에서 음량을 낮춰 다시 만들고 낮춘 dB를 결과 줄에 적는다.
 - 포스터 시각은 제목이 보이는 장면으로 고른다. 엔드카드가 없는 편집 영상은 기본값(끝 1.5초 전)이 검은 화면일 수 있다.
+
+## 납품 사본만 만들 때
+
+사용자가 다 만든 영상 파일(mp4·mov)만 주고 상영용·카톡용 사본을 원하면 마감과 검수 없이 사본만 만든다. 믹스 파일이 없으면 `--audio`를 빼고, 소리는 그 영상의 소리를 한 번 다시 인코딩한다.
+
+```bash
+python3 $S/share_copy.py <영상.mp4> --profile kakao --ssim     # 또는 screen, kakao-hevc
+```
+
+원본 파일은 그대로 두고 옆에 `_카톡용` 같은 이름으로 만든다. 결과 줄의 크기, 음량, 피크, SSIM을 사용자에게 전한다. 원본의 규격(해상도, 음량)은 바꾸지 않으므로, 원본 음량이 납품 프로필과 크게 다르면 그 사실만 알린다.
 
 ## 오디오만 다시 마감
 

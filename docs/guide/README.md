@@ -47,6 +47,7 @@ python3 scripts/check.py . --write-docs   # README·DESIGN 생성 블록 갱신
 python3 scripts/selftest.py           # 검사기 오류 주입
 python3 scripts/test_music.py         # 발견·BYOK·합성 경로 검증
 python3 scripts/test_cleanup.py       # 정리 후보 분류(편집 구간 캐시 포함)
+python3 scripts/test_footage.py       # 편집 도구: 색·소리 길이·잇기·정규화·납품 사본·렌더 템플릿(ffmpeg·numpy·Pillow)
 python3 scripts/install_smoke.py . --dest <새 빈 폴더>   # 임시 Git 폴더에 실제 설치
 ```
 

@@ -3,21 +3,27 @@
 
 사용법
   footage.py probe <파일·폴더…> --out <프로젝트>/footage/manifest.json [--source shot|generated] [--tag 분류]
-  footage.py normalize <manifest.json> --out <프로젝트>/footage/norm [--size 1920x1080] [--only id,id]
+  footage.py normalize <manifest.json> --out <프로젝트>/footage/norm [--size 1920x1080] [--only id,id] [--force]
   footage.py conform <클립…> --out <프로젝트>/footage/norm [--size 1920x1080] [--fps 30] [--manifest <manifest.json>]
   footage.py sheet <manifest.json> --out <프로젝트>/qa/sheet_footage.png [--per 24] [--thumb 360]
-  footage.py storyboard <edl.json> --manifest <manifest.json> --out <프로젝트>/qa/storyboard.png [--fps 30]
+  footage.py storyboard <edl.json> --out <프로젝트>/qa/storyboard.png [--manifest <manifest.json>…] [--fps 30]
 
-probe     ffprobe 로 종류·길이·크기(회전 반영)·회전·fps·코덱·pix_fmt·색 범위·전달 특성·HDR·소리·촬영일을 읽어
-          manifest 에 더한다. 같은 경로는 다시 읽되 tags·norm·note 는 그대로 둔다. 원본은 읽기만 한다.
+probe     ffprobe 로 종류·길이·크기(회전 반영)·회전·fps·코덱·pix_fmt·색 범위·색 행렬·전달 특성·HDR·소리·촬영일을
+          읽어 manifest 에 더한다. 같은 경로는 다시 읽되 tags·norm·note 는 그대로 둔다. 원본은 읽기만 한다.
+          읽지 못한 파일은 error 로, 지원하지 않는 형식은 이름과 함께 "건너뜀"으로 보여 준다. 촬영일은 시간대를 붙여
+          적고(시간대가 없는 EXIF 는 이 컴퓨터의 시간대로 본다) 그 순간 순서로 정렬한다.
 normalize HDR(HLG·PQ) 영상은 SDR 사본으로(macOS avconvert, 없으면 ffmpeg zscale 톤매핑), HEIC 는 회전을 적용한
           JPG 로(macOS ImageIO), EXIF 회전이 있는 JPG 는 회전을 적용한 사본으로 만든다. 그 밖의 재료는 원본을
-          그대로 쓴다(norm = 원본). 원본이 지워지면 norm 사본이 정본이다.
+          그대로 쓴다(norm = 원본). 원본이 지워지면 norm 사본이 정본이다. 원본보다 새 사본이 있으면 다시 만들지
+          않는다(conform 사본 포함). 다시 만들려면 --force.
 conform   생성 클립을 프로젝트 규격으로 맞춘다: 시작 시각 0, lanczos 크기 변환, fps 변환, 소리 제거, x264 crf 14.
+          --manifest 를 주면 사본 이름은 manifest id 다. 없으면 파일 이름이고, 같은 이름이 둘이면 멈춘다.
 sheet     재료마다 가운데 프레임(사진은 그 사진)을 id·길이·크기·HDR·회전·날짜 라벨과 함께 격자로 만든다.
           만든 PNG 는 Read 로 열어 직접 본다.
 storyboard 편집 목록의 구간마다 들어가는 순간(in 뒤 0.2초)의 프레임을 순서·편집 뒤 시각·길이·종류·메모 라벨과
           함께 격자로 만든다. 렌더 전에 구성과 순서를 확인하는 용도다. 빈 칸(생성 예정, src 없음)은 회색 칸으로 둔다.
+          src 경로는 프로젝트 폴더(edl.json 이 edit/ 안에 있으면 그 위) 기준이고, 없는 파일은 "없음"으로 표시한다.
+          --manifest 를 주지 않으면 프로젝트의 footage/*.json 을 모두 읽는다(촬영본과 생성 클립 manifest).
 """
 import argparse
 import json
@@ -31,10 +37,10 @@ from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-VIDEO = {".mov", ".mp4", ".m4v", ".mkv", ".webm", ".avi", ".mts"}
-IMAGE = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".tif", ".tiff"}
+VIDEO = {".mov", ".mp4", ".m4v", ".mkv", ".webm", ".avi", ".mts", ".m2ts", ".3gp", ".mpg", ".mpeg", ".wmv"}
+IMAGE = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".tif", ".tiff", ".bmp"}
 HDR_TRANSFER = {"arib-std-b67", "smpte2084"}
-AVCONVERT_PRESETS = {(1280, 720): "Preset1280x720", (1920, 1080): "Preset1920x1080", (3840, 2160): "Preset3840x2160"}
+AVCONVERT_PRESETS = {1280: "Preset1280x720", 1920: "Preset1920x1080", 3840: "Preset3840x2160"}
 
 
 def run(cmd, check=True):
@@ -52,15 +58,18 @@ def size_arg(text):
 
 
 def media_files(paths):
+    files, skipped = [], []
     for p in map(Path, paths):
-        if p.is_dir():
-            for f in sorted(p.rglob("*")):
-                if f.is_file() and not f.name.startswith(".") and f.suffix.lower() in VIDEO | IMAGE:
-                    yield f.resolve()
-        elif p.is_file() and p.suffix.lower() in VIDEO | IMAGE:
-            yield p.resolve()
-        elif not p.exists():
+        if not p.exists():
             sys.exit(f"없는 경로: {p}")
+        for f in sorted(p.rglob("*")) if p.is_dir() else [p]:
+            if not f.is_file() or f.name.startswith("."):
+                continue
+            if f.suffix.lower() in VIDEO | IMAGE:
+                files.append(f.resolve())
+            else:
+                skipped.append(f)
+    return files, skipped
 
 
 def fraction(text):
@@ -85,10 +94,18 @@ def parse_date(text):
     text = text.strip().replace("Z", "+00:00")
     for fmt in ("%Y-%m-%dT%H:%M:%S.%f%z", "%Y-%m-%dT%H:%M:%S%z", "%Y:%m:%d %H:%M:%S", "%Y-%m-%d %H:%M:%S %z"):
         try:
-            return datetime.strptime(text, fmt).isoformat()
+            when = datetime.strptime(text, fmt)
         except ValueError:
             continue
+        return (when if when.tzinfo else when.astimezone()).isoformat()
     return text
+
+
+def instant(item):
+    try:
+        return 0, datetime.fromisoformat(item.get("date") or "").timestamp(), item["id"]
+    except ValueError:
+        return 1, 0, item["id"]
 
 
 def image_date(path):
@@ -133,11 +150,14 @@ def probe_file(path, source):
     item = {"path": str(path), "kind": "video" if path.suffix.lower() in VIDEO else "image", "source": source}
     if item["kind"] == "image":
         w, h, rot = image_size(path)
+        if w is None:
+            item.update(error="이미지를 읽지 못했다")
+            return item
         date, how = image_date(path)
         item.update(width=w, height=h, rotation=rot, duration=None, hdr=False, date=date, date_source=how)
         return item
     r = run(["ffprobe", "-v", "error", "-show_entries",
-             "stream=codec_type,codec_name,width,height,pix_fmt,color_range,color_transfer,avg_frame_rate,"
+             "stream=codec_type,codec_name,width,height,pix_fmt,color_range,color_space,color_transfer,avg_frame_rate,"
              "r_frame_rate:stream_side_data=rotation:stream_tags=rotate:format=duration:format_tags=creation_time,"
              "com.apple.quicktime.creationdate", "-of", "json", path], check=False)
     if r.returncode:
@@ -156,6 +176,7 @@ def probe_file(path, source):
         duration=round(float(data["format"]["duration"]), 3) if data.get("format", {}).get("duration") else None,
         width=w, height=h, rotation=rot, fps=fraction(v.get("avg_frame_rate")) or fraction(v.get("r_frame_rate")),
         vcodec=v.get("codec_name"), pix_fmt=v.get("pix_fmt"), color_range=v.get("color_range"),
+        color_space=v.get("color_space"),
         transfer=v.get("color_transfer"), hdr=v.get("color_transfer") in HDR_TRANSFER, has_audio=has_audio,
         date=parse_date(date), date_source="quicktime" if date else None)
     return item
@@ -182,7 +203,7 @@ def load(manifest):
 def save(manifest, data):
     p = Path(manifest)
     p.parent.mkdir(parents=True, exist_ok=True)
-    data["items"].sort(key=lambda x: (x.get("date") or "9999", x["id"]))
+    data["items"].sort(key=instant)
     p.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
@@ -190,7 +211,7 @@ def cmd_probe(a):
     data = load(a.out)
     by_path = {x["path"]: x for x in data["items"]}
     used = {x["id"] for x in data["items"]}
-    files = list(media_files(a.inputs))
+    files, skipped = media_files(a.inputs)
     for f in files:
         item = probe_file(f, a.source)
         old = by_path.get(str(f))
@@ -215,23 +236,33 @@ def cmd_probe(a):
           f"읽기 실패 {sum(1 for x in data['items'] if x.get('error'))}")
     for x in data["items"]:
         if x.get("error"):
-            print(f"  ✗ {x['id']}: {x['error']}")
+            print(f"  ✗ {x['id']}: {x['error']} ({Path(x['path']).name})")
+    if skipped:
+        names = ", ".join(f.name for f in skipped[:12]) + (f" 외 {len(skipped) - 12}개" if len(skipped) > 12 else "")
+        print(f"  건너뜀(지원하지 않는 형식) {len(skipped)}개: {names}")
 
 
 def has_filter(name):
     return f" {name} " in run(["ffmpeg", "-hide_banner", "-filters"], check=False).stdout
 
 
-def to_sdr(src, dst, size):
-    preset = AVCONVERT_PRESETS.get(size)
-    if platform.system() == "Darwin" and shutil.which("avconvert") and preset:
+def avconvert_preset(size):
+    """A preset bounds both orientations and does not upscale."""
+    long = max(size)
+    return next((AVCONVERT_PRESETS[k] for k in sorted(AVCONVERT_PRESETS) if k >= long), AVCONVERT_PRESETS[3840])
+
+
+def to_sdr(src, dst, size, src_size):
+    w, h = sorted(size, reverse=src_size[0] >= src_size[1])
+    preset = avconvert_preset((w, h))
+    if platform.system() == "Darwin" and shutil.which("avconvert"):
         run(["avconvert", "-s", src, "-p", preset, "-o", dst, "--replace"])
         return "avconvert " + preset
     if not has_filter("zscale"):
         sys.exit("HDR 를 SDR 로 바꿀 도구가 없다: macOS avconvert 도, ffmpeg zscale(libzimg) 도 없다")
-    w, h = size
     vf = ("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,"
-          f"zscale=t=bt709:m=bt709:r=tv,format=yuv420p,scale={w}:{h}:force_original_aspect_ratio=decrease")
+          f"zscale=t=bt709:m=bt709:r=tv,format=yuv420p,"
+          f"scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2")
     run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vf", vf, "-c:v", "libx264", "-crf", "14", "-preset", "slow",
          "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-c:a", "aac", "-b:a", "256k", dst])
     return "ffmpeg zscale tonemap(hable)"
@@ -251,7 +282,7 @@ def exif_upright(src, dst):
     with Image.open(src) as im:
         if im.getexif().get(0x0112, 1) == 1:
             return None
-        ImageOps.exif_transpose(im).convert("RGB").save(dst, quality=92)
+        ImageOps.exif_transpose(im).convert("RGB").save(dst, "JPEG", quality=92)
     return "EXIF 회전 적용"
 
 
@@ -265,20 +296,28 @@ def cmd_normalize(a):
         if only and x["id"] not in only or x.get("error"):
             continue
         src = Path(x["path"])
+        norm = Path(x["norm"]) if x.get("norm") else None
         if not src.exists():
-            if x.get("norm") and Path(x["norm"]).exists():
+            if norm and norm.exists():
                 continue          # 원본이 지워졌어도 사본이 정본으로 남아 있다
             sys.exit(f"원본도 사본도 없다: {x['id']} ({src})")
-        how, dst = None, None
+        if norm and is_current(norm, src) and not a.force:
+            continue
+        make, dst, how = None, None, None
         if x["kind"] == "video" and x.get("hdr"):
             dst = out / f"{x['id']}.mov"
-            how = to_sdr(src, dst, a.size)
+            make = lambda part: to_sdr(src, part, a.size, (x["width"], x["height"]))
         elif x["kind"] == "image" and src.suffix.lower() in (".heic", ".heif"):
             dst = out / f"{x['id']}.jpg"
-            how = heic_to_jpg(src, dst, a.max_px)
+            make = lambda part: heic_to_jpg(src, part, a.max_px)
         elif x["kind"] == "image" and src.suffix.lower() in (".jpg", ".jpeg", ".tif", ".tiff"):
             dst = out / f"{x['id']}.jpg"
-            how = exif_upright(src, dst)
+            make = lambda part: exif_upright(src, part)
+        if make:
+            part = dst.with_name(f"{dst.stem}.part{dst.suffix}")
+            how = make(part)
+            if how:
+                part.replace(dst)
         if how:
             x["norm"], x["norm_by"] = str(dst.resolve()), how
             done += 1
@@ -290,29 +329,43 @@ def cmd_normalize(a):
 
 
 def cmd_conform(a):
+    sys.path.insert(0, str(HERE))
+    import segcache
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     w, h = a.size
     data = load(a.manifest) if a.manifest else None
-    for clip in map(Path, a.clips):
-        dst = out / f"{clip.stem}.mov"
-        vf = (f"setpts=PTS-STARTPTS,scale={w}:{h}:flags=lanczos:force_original_aspect_ratio=decrease,"
-              f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={a.fps},scale=out_range=tv:out_color_matrix=bt709,"
-              f"format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709")
+    clips = [Path(c).resolve() for c in a.clips]
+    if data is None:
+        stems = [c.stem for c in clips]
+        dup = sorted({s for s in stems if stems.count(s) > 1})
+        if dup:
+            sys.exit(f"이름이 같은 클립이 있다({', '.join(dup)}). --manifest 를 주면 manifest id 로 이름을 붙인다")
+    for clip in clips:
+        probed = probe_file(clip, "generated")
+        if probed.get("error"):
+            sys.exit(f"클립을 읽지 못했다: {clip} ({probed['error']})")
+        item = None
+        if data is not None:
+            item = next((x for x in data["items"] if x["path"] == str(clip)), None)
+            if item is None:
+                item = probed
+                item["id"] = unique_id(clip, {x["id"] for x in data["items"]})
+                data["items"].append(item)
+        dst = out / f"{item['id'] if item else clip.stem}.mov"
+        head = segcache.sdr_head(probed.get("color_space"), probed.get("width"), probed.get("height"))
+        vf = (f"{head}setpts=PTS-STARTPTS,scale={w}:{h}:flags=lanczos:force_original_aspect_ratio=decrease,"
+              f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={a.fps},{segcache.SDR_TAIL}")
         cmd = ["ffmpeg", "-v", "error", "-y", "-i", clip, "-vf", vf, "-c:v", "libx264", "-crf", "14", "-preset", "slow",
                "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
         cmd += ["-c:a", "pcm_s16le", "-ar", "48000"] if a.keep_audio else ["-an"]
-        run(cmd + [dst])
+        part = dst.with_name(f"{dst.stem}.part.mov")
+        run(cmd + [part])
+        part.replace(dst)
         frames = run(["ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
                       "stream=nb_read_frames", "-of", "csv=p=0", dst]).stdout.strip()
         print(f"  {clip.name} → {dst.name}: {frames}프레임 ({int(frames) / a.fps:.3f}초 @ {a.fps}fps)")
-        if data is not None:
-            by_path = {x["path"]: x for x in data["items"]}
-            item = by_path.get(str(clip.resolve()))
-            if item is None:
-                item = probe_file(clip.resolve(), "generated")
-                item["id"] = unique_id(clip, {x["id"] for x in data["items"]})
-                data["items"].append(item)
+        if item is not None:
             item["source"] = "generated"
             item["norm"], item["norm_by"] = str(dst.resolve()), f"conform {w}x{h} {a.fps}fps lanczos, 소리 {'유지' if a.keep_audio else '제거'}"
     if data is not None:
@@ -338,11 +391,14 @@ def thumb_of(x, cache, size):
         if not tmp.exists():
             heic_to_jpg(src, tmp, size * 2)
         src = tmp
-    from PIL import ImageOps
-    with Image.open(src) as im:
-        im = ImageOps.exif_transpose(im).convert("RGB")
-        im.thumbnail((size, size * 2))
-        return im.copy()
+    from PIL import ImageOps, UnidentifiedImageError
+    try:
+        with Image.open(src) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            im.thumbnail((size, size * 2))
+            return im.copy()
+    except (OSError, UnidentifiedImageError):
+        return None
 
 
 def cmd_sheet(a):
@@ -363,6 +419,30 @@ def cmd_sheet(a):
                       f"{dur}{x.get('width')}x{x.get('height')} {(x.get('date') or '날짜 없음')[:16]} {' '.join(flags)}"))
     written = draw_grid(cells, out, a.cols, a.thumb, a.per)
     print("재료 시트(Read 로 열어 본다):\n" + "\n".join(f"  {p.resolve()}" for p in written))
+
+
+def is_current(copy, src):
+    return copy != src and copy.exists() and copy.stat().st_mtime >= src.stat().st_mtime
+
+
+def kept_ranges(seg, fps):
+    """[(source start, duration)] for each kept range of a shot segment, durations rounded to whole frames."""
+    out = []
+    for a, b in seg.get("keep") or [[seg.get("in", 0.0), seg["out"]]]:
+        n = round((b - a) * fps)
+        if n < 1:
+            sys.exit(f"{seg.get('id')}: {a}..{b} 가 한 프레임보다 짧다")
+        out.append((float(a), n / fps))
+    return out
+
+
+def segment_frames(seg, fps, kind):
+    """The segment's length in frames. render.py and storyboard both use it, so the two always agree."""
+    if seg.get("frames"):
+        return int(seg["frames"])
+    if kind == "image" or "out" not in seg:
+        return max(0, round((float(seg.get("out", 0)) - float(seg.get("in", 0))) * fps))
+    return sum(round(d * fps) for _, d in kept_ranges(seg, fps))
 
 
 def edl_segments(path):
@@ -403,22 +483,34 @@ def draw_grid(cells, out, cols, cell_w, per=None):
     return written
 
 
+def project_root(edl):
+    edl = Path(edl).resolve()
+    return edl.parent.parent if edl.parent.name == "edit" else edl.parent
+
+
+def resolve_src(edl, src):
+    return Path(src) if Path(src).is_absolute() else project_root(edl) / src
+
+
 def cmd_storyboard(a):
     import io
     from PIL import Image
     segs = edl_segments(a.edl)
-    items = {x["id"]: x for x in load(a.manifest)["items"]} if a.manifest else {}
+    doc = json.loads(Path(a.edl).read_text(encoding="utf-8"))
+    rules = doc.get("rules") if isinstance(doc, dict) else None
+    manifests = a.manifest or sorted((project_root(a.edl) / "footage").glob("*.json"))
+    items = {x["id"]: x for m in manifests for x in load(m)["items"]}
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     cache = out.parent / f".{out.stem}_thumbs"
     cells, t = [], 0.0
     for i, seg in enumerate(segs, 1):
         src = seg.get("src")
-        item = items.get(src) if src in items else ({"id": Path(src).stem, "path": src,
+        item = items.get(src) if src in items else ({"id": Path(src).stem, "path": str(resolve_src(a.edl, src)),
                                                       "kind": "image" if Path(src).suffix.lower() in IMAGE else "video"}
                                                      if src else None)
-        frames = seg.get("frames")
-        dur = frames / a.fps if frames else max(0.0, float(seg.get("out", 0)) - float(seg.get("in", 0)))
+        missing = bool(item) and not Path(item.get("norm") or item["path"]).exists() and not Path(item["path"]).exists()
+        dur = segment_frames(seg, a.fps, item["kind"] if item else "image") / a.fps
         im = None
         if item:
             if item["kind"] == "video":
@@ -432,10 +524,15 @@ def cmd_storyboard(a):
                 im = thumb_of(item, cache, a.thumb)
         kind = seg.get("kind", "")
         line1 = f"{i:02d} {seg.get('id', '')} {kind}"
-        line2 = f"{t:6.2f}s +{dur:.2f}s {src or '빈 칸'} {seg.get('note', '')}"
+        line2 = f"{t:6.2f}s +{dur:.2f}s {src or '빈 칸'}{' (없음)' if missing else ''} {seg.get('note', '')}"
         cells.append((im, line1, line2))
         t += dur
     written = draw_grid(cells, out, a.cols, a.thumb)
+    if rules:
+        print("배치 규칙(edl.json rules):\n" + "\n".join(f"  - {r}" for r in rules))
+    lost = [c[1] for c in cells if "(없음)" in c[2]]
+    if lost:
+        print(f"없는 파일 {len(lost)}개: " + ", ".join(lost))
     print(f"구간 {len(segs)}개, 합계 {t:.2f}초. 스토리보드(Read 로 열어 본다):")
     print("\n".join(f"  {p.resolve()}" for p in written))
 
@@ -455,6 +552,7 @@ def main():
     p.add_argument("--size", type=size_arg, default=(1920, 1080))
     p.add_argument("--only")
     p.add_argument("--max-px", type=int, default=4096)
+    p.add_argument("--force", action="store_true", help="원본보다 새 사본이 있어도 다시 만든다")
     p.set_defaults(fn=cmd_normalize)
     p = sp.add_parser("conform")
     p.add_argument("clips", nargs="+")
@@ -473,7 +571,7 @@ def main():
     p.set_defaults(fn=cmd_sheet)
     p = sp.add_parser("storyboard")
     p.add_argument("edl")
-    p.add_argument("--manifest")
+    p.add_argument("--manifest", action="append")
     p.add_argument("--out", required=True)
     p.add_argument("--fps", type=float, default=30)
     p.add_argument("--cols", type=int, default=5)

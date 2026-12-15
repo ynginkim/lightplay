@@ -71,6 +71,10 @@ def is_stem_file(p):
     return under(p, "audio", "music") and is_ext(p, AUDIO) and re.search(r"(?<![a-z])stems?(?![a-z])", p.name.lower())
 
 
+def in_edit_build(p):
+    return under(p, "edit") and "build" in p.parts[1:-1]
+
+
 def is_raw_recording(p):
     return under(p, "audio", "vo_raw") or under(p, "audio", "vo", "raw")
 
@@ -86,8 +90,9 @@ RULES = [
          top_dir(lambda d: d.as_posix() == "audio/music/dbg/stems")),
     Rule(FOLLOWUP, "녹음 원본", lambda p, c: is_raw_recording(p),
          top_dir(lambda d: d.as_posix() in ("audio/vo_raw", "audio/vo/raw"))),
-    Rule(FOLLOWUP, "편집 구간 캐시(edit/build, 다시 렌더할 때 바뀐 구간만 만든다)", lambda p, c: under(p, "edit", "build"),
-         top_dir(lambda d: d.as_posix() == "edit/build")),
+    Rule(KEEP, "편집 최종 믹스(edit/**/build/mix*.wav)", lambda p, c: in_edit_build(p) and p.match("mix*.wav") and not p.name.endswith(MIX_STEMS)),
+    Rule(FOLLOWUP, "편집 구간 캐시(edit/**/build, 다시 렌더할 때 바뀐 구간만 만든다)", lambda p, c: in_edit_build(p),
+         top_dir(lambda d: d.parts[:1] == ("edit",) and d.name == "build")),
     Rule(DISCARD, "out 초안·점검 영상", lambda p, c: under(p, "out") and is_ext(p, MEDIA)),
     Rule(DISCARD, "audio 믹스 스템(mix.py 가 매번 새로 씀)", lambda p, c: is_mix_stem(p)),
     Rule(DISCARD, "audio/music 시험 믹스(verify)", lambda p, c: under(p, "audio", "music", "verify") and is_ext(p, AUDIO)),

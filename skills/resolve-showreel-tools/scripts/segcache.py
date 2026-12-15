@@ -18,12 +18,14 @@ references/render.md): cold render 186 s -> 87 s, one subtitle line edited 85 s 
 audio-only 85 s -> 4 s.
 
 concat_copy() probes every segment first and refuses to join files whose stream parameters
-differ (a full-range phone clip in one segment once changed the stream mid-file). The check
-reads the finished files only, so it does not change any segment's cache name.
+differ (a full-range phone clip in one segment once changed the stream mid-file), or whose
+sound is not exactly as long as its frames (the join then drifts: 158 ms over 10 segments).
+The check reads the finished files only, so it does not change any segment's cache name.
 """
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -41,6 +43,19 @@ AENC_SEG = ["-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2"]
 # (prepare-footage): this relabels, it does not tone-map.
 SDR_TAIL = ("scale=out_range=tv:out_color_matrix=bt709,format=yuv420p,"
             "setparams=color_primaries=bt709:color_trc=bt709")
+UNTAGGED = {None, "", "unknown", "unspecified"}
+
+
+def sdr_head(color_space, width, height):
+    """The filter prefix to put first in a video chain before SDR_TAIL. It tags an untagged HD clip as BT.709,
+    because ffmpeg reads a clip with no colour matrix tag as BT.601. Photos never take it: JPEG is BT.601."""
+    hd = bool(width and height) and (max(width, height) >= 1280 or min(width, height) > 576)
+    return "setparams=colorspace=bt709," if color_space in UNTAGGED and hd else ""
+
+
+def audio_fit(frames, fps, rate=48000):
+    """The filter that ends a segment's sound chain: exactly frames/fps seconds at rate, padded or cut."""
+    return f"aresample={rate},apad,atrim=end_sample={round(frames * rate / fps)}"
 
 
 def run(cmd):
@@ -64,6 +79,8 @@ def _draw_job(job):
     from PIL import Image
     rgba = draw(text, style)
     ys, xs = np.nonzero(rgba[..., 3] > 0.004)
+    if not ys.size:
+        raise ValueError(f"draw() left no ink for {text!r} ({style}): check the font and the style")
     y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
     x0 -= x0 % 2
     y0 -= y0 % 2                       # even offsets keep yuv420p chroma aligned
@@ -85,6 +102,8 @@ def subtitle_pngs(lines, draw, cache_dir, code_files=(), workers=4):
     code = hashlib.sha1(b"".join(Path(f).read_bytes() for f in code_files)).hexdigest()[:10]
     jobs, pngs = {}, []
     for text, style in lines:
+        if not str(text).strip():
+            sys.exit(f"subtitle line is empty ({style!r}): remove it or give it text")
         png = cache_dir / (hashlib.sha1(f"{code}|{style}|{text}".encode()).hexdigest()[:16] + ".png")
         if not (png.exists() and png.with_suffix(".json").exists()):
             jobs[png] = (draw, text, style, str(png))
@@ -105,6 +124,8 @@ def overlay_subs(inputs, graph, video, cues, start, fps, scale=1.0, fade=0.10):
     for k, (png, x, y, t0, t1) in enumerate(cues):
         r0 = max(0, round((t0 - start) * fps)) / fps
         r1 = round((t1 - start) * fps) / fps
+        if r1 <= r0:
+            sys.exit(f"subtitle {png} at {t0}..{t1}s ends before its segment starts at {start}s")
         inputs += ["-loop", "1", "-framerate", str(fps), "-t", f"{r1 - r0 + 0.05:.3f}", "-i", str(png)]
         fd = min(fade, (r1 - r0) / 3)
         shrink = f"scale=iw*{scale}:ih*{scale}," if scale != 1 else ""
@@ -138,6 +159,7 @@ def encode_segment(job, out_dir, venc, force=False, keep=3):
     name = job["name"]
     out = out_dir / f"{name}.{_signature(job, venc)}.mov"
     if out.exists() and not force:
+        os.utime(out)
         return out, False
     fc = out.with_suffix(".fc.txt")
     fc.write_text(";".join(job["graph"]))
@@ -146,7 +168,8 @@ def encode_segment(job, out_dir, venc, force=False, keep=3):
          "-map", f"[{job['video']}]", "-map", f"[{job['audio']}]", "-frames:v", job["frames"],
          *venc, *AENC_SEG, part])
     part.replace(out)
-    old = sorted((p for p in out_dir.glob(f"{name}.*.mov") if ".part." not in p.name),
+    mine = re.compile(re.escape(name) + r"\.[0-9a-f]{12}\.mov")
+    old = sorted((p for p in out_dir.iterdir() if mine.fullmatch(p.name)),
                  key=lambda p: p.stat().st_mtime, reverse=True)[keep:]
     for p in old:                                    # keep a few versions for A/B, drop the rest
         p.unlink()
@@ -180,6 +203,12 @@ def stream_params(path):
     return found
 
 
+def stream_durations(path):
+    r = run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "json", path])
+    return {st["codec_type"]: float(st["duration"]) for st in json.loads(r.stdout)["streams"]
+            if st.get("duration") not in (None, "N/A")}
+
+
 def check_joinable(files):
     """Exit with the differing fields when the files cannot be joined by stream copy.
     Returns the shared parameters when they can."""
@@ -198,6 +227,11 @@ def check_joinable(files):
             for k in JOIN_KEYS[kind]:
                 if a[k] != b[k]:
                     bad.append(f"{f.name}: {kind}.{k} {b[k]} != {a[k]} ({files[0].name})")
+    for f in files:
+        d = stream_durations(f)
+        if "audio" in d and "video" in d and abs(d["audio"] - d["video"]) > 0.001:
+            bad.append(f"{f.name}: audio {d['audio']:.4f}s != video {d['video']:.4f}s;"
+                       " end the sound chain with audio_fit(frames, fps)")
     if bad:
         sys.exit("segments cannot be joined by stream copy:\n  " + "\n  ".join(bad)
                  + "\nRe-encode the odd segments with the same VENC and fps, ending the picture chain"
@@ -212,7 +246,8 @@ def concat_copy(files, out, check=True):
         check_joinable(files)
     out = Path(out)
     lst = out.with_suffix(".txt")
-    lst.write_text("".join(f"file '{Path(f).resolve()}'\n" for f in files))
+    quoted = (str(Path(f).resolve()).replace("'", "'\\''") for f in files)
+    lst.write_text("".join(f"file '{q}'\n" for q in quoted))
     run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", out])
     return out
 

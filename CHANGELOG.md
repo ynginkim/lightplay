@@ -14,8 +14,23 @@ Changes are grouped using [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - `generate-clips`: 생성형 비디오 경로(Google Flow 브라우저, Gemini API는 미확인), 마지막 프레임을 이어 쓰는 사슬 설계, 프롬프트 규칙, 변형 고르기와 생성 기록. 실존 인물의 얼굴·목소리·입모양은 생성하지 않는다.
 - adapter `segcache.py`의 잇기 전 검사(`check_joinable`): 구간마다 코덱·크기·색 범위·프레임레이트가 다르면 잇지 않고 어느 구간인지 알린다. 해시 규칙은 그대로다.
 - adapter `share_copy.py`와 납품 프로필(온라인 −14 LUFS, 상영 −16 LUFS·12 Mbps, 카톡 H.264 1650k·HEVC 780k). `finish.py`·`qa_check.py`에 `--lufs`를 더한다.
-- `cleanup.py`가 편집 구간 캐시(`edit/build/`)를 후속 작업용 후보로 분류한다.
+- `cleanup.py`가 편집 구간 캐시(`edit/` 아래 모든 `build/`)를 후속 작업용 후보로 분류하고, 그 안의 최종 믹스(`mix*.wav`, 스템 제외)는 남긴다.
+- adapter `assets/edit/`: 바로 돌릴 수 있는 편집 렌더 템플릿(`render.py`, `subs.py`). 촬영본 점프컷, 사진, 생성 클립, 자막, 음악 덕킹, 2패스 `loudnorm` 믹스(`audio/mix.wav`)를 처리하고 바뀐 구간만 다시 만든다. `--mix`로 이미 만든 믹스를 얹는다.
+- `scripts/test_footage.py`: 합성 미디어로 색 행렬, 구간 소리 길이, 잇기, 캐시 정리, 정규화, 납품 사본, 렌더 템플릿을 검사한다. CI에서 돌린다.
 - plan-video에 편집 영상 요청 읽기, 장르 기준표, 레퍼런스 다루기를, prepare-video-audio에 사용자가 준 음원 분석을, critique-video에 편집 점검을, deliver-video에 편집 영상 마감을 더한다. revise-video의 무효화 표에 편집·생성 클립 행을 더한다.
+
+### Fixed
+- 색 행렬 태그가 없는 HD 영상의 색이 구간 렌더에서 조금 바뀌던 문제. `segcache.sdr_head`가 BT.709로 읽게 하고 `footage.py conform`·`share_copy.py`도 쓴다. `footage.py probe`가 `color_space`를 적는다.
+- 구간 소리가 그림보다 짧거나 길면 이을 때마다 어긋남이 쌓이던 문제. `segcache.audio_fit`으로 맞추고, `check_joinable`이 1ms 넘게 다르면 멈춘다.
+- `footage.py normalize`가 생성 클립 맞춤 사본을 원본으로 되돌리고, 다시 돌릴 때마다 사본을 새로 써서 구간 캐시를 무효로 만들던 문제. 원본보다 새 사본은 두고(`--force`로 다시), `.part`에 쓴 뒤 이름을 바꾼다.
+- 손상된 사진이 정규화·재료 시트를 멈추고, 지원하지 않는 형식이 말없이 빠지던 문제. 읽기 실패로 적고 건너뛴 파일 이름을 보여 준다. `.3gp`·`.mpg`·`.m2ts`·`.wmv`·`.bmp`를 읽는다.
+- HDR 사본이 가로 크기에서만 `avconvert` 프리셋을 고르던 문제(긴 변으로 고른다)와 톤매핑 출력의 홀수 크기.
+- `footage.py conform`이 다른 폴더의 같은 파일 이름을 덮어쓰던 문제. manifest id로 이름을 붙인다.
+- 시간대가 다른 촬영일을 글자 순으로 정렬하던 문제.
+- 스토리보드가 점프컷을 무시해 길이를 틀리게 적고, 경로를 실행 위치 기준으로 찾던 문제. 렌더와 같은 길이 규칙을 쓰고 프로젝트 기준으로 찾으며, 없는 파일과 `rules`를 보여 준다.
+- `concat_copy`가 작은따옴표가 든 경로에서 멈추던 문제, 구간 캐시 정리가 이름이 겹치는 다른 구간과 쓰고 있는 판을 지울 수 있던 문제, 빈 자막·구간 밖 자막이 알 수 없는 오류로 끝나던 문제.
+- `qa_check.py --edit`이 모션그래픽 문구를 그대로 쓰던 문제. `finish.py`의 음량·피크 판정을 `qa_check.py`와 맞췄다(±1 LU, 공유용은 피크 때문에 낮춘 만큼만 넓힌다). `share_copy.py`가 true peak −1 dBTP를 넘으면 음량을 낮춰 소리를 다시 만들고, 범위·색 행렬을 실제로 바꾼다.
+- 유료 받아쓰기(`--stt`)를 부르는 단계에 승인 규칙을 적었다. 공개 문서에서 요금제·잔액과 개인 일정을 뺐다.
 
 ### Changed
 - 저장소를 public으로 전환했다(2026-11-26). 비공개 작업 폴더를 인용하는 dry-run 판정 원문(`docs/dryrun/`)을 빼고, 비공개를 전제한 문장을 고쳤다(#15). playwright-core를 1.65.1로 올렸다(#13). GitHub 경로 설치를 확인했다.

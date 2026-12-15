@@ -16,7 +16,7 @@
 
 **3.** (원래 5단계) Read `../prepare-video-audio/SKILL.md`. 화면의 시각은 음악 박·히트와 나레이션 단어에서 정해지므로 장면보다 먼저 한다. 반환된 `timeline.py`의 ✗(겹침·길이 초과·큐 누락)가 남아 있으면 4단계로 가지 않고 원고나 오디오로 돌아간다.
 
-**4.** (원래 6·7·8단계) Read `../build-video-scenes/SKILL.md`. 이미지는 콘셉트가 요구할 때만 만든다. 코드로 그릴 수 없는 실사 클립이 콘셉트에 꼭 필요하면 비용을 알리고 승인받은 뒤 Read `../generate-clips/SKILL.md`로 만든다. 엔진 장면 안에서 영상을 재생하는 렌더가 결정적인지는 확인하지 않았으므로, 생성 클립은 장면 사이에 통째로 넣는 구간으로 쓰고 그 결합은 edit-footage의 구간 렌더로 한다. 생성 클립이 화면의 중심이 되면 `edit-video`로 바꾼다. 스타일 프레임 시트에서 기준에 못 미치는 구간은 이 단계에서 방향을 바꾼다. **principle-stable-cues-late-surfaces**에 따라 장면 시각은 타임라인 큐로 건다.
+**4.** (원래 6·7·8단계) Read `../build-video-scenes/SKILL.md`. 이미지는 콘셉트가 요구할 때만 만든다. 코드로 그릴 수 없는 실사 클립이 콘셉트에 꼭 필요하면 비용을 알리고 승인받은 뒤 Read `../generate-clips/SKILL.md`로 만든다. 엔진 장면 안에서 영상을 재생하는 렌더가 결정적인지는 확인하지 않았으므로, 생성 클립은 장면 사이에 통째로 넣는 구간으로 쓴다. `timeline.json`에 클립 길이만큼 장면 자리를 두어 음악·나레이션이 그 시간을 지나가게 한다. 엔진 영상은 클립 자리 앞뒤로 `render.mjs --from --to`로 나눠 렌더한다. 나눈 영상과 `footage.py conform`으로 맞춘 클립을 edit-footage의 렌더 템플릿 편집 목록에 `card`와 `generated` 구간으로 적고, `render.py --mix <프로젝트>/audio/mix.wav`로 이어 붙인 영상에 mix.py의 믹스를 얹는다. 이 결합은 실제 모션 프로젝트로는 아직 확인하지 않았다. 생성 클립이 화면의 중심이 되면 `edit-video`로 바꾼다. 스타일 프레임 시트에서 기준에 못 미치는 구간은 이 단계에서 방향을 바꾼다. **principle-stable-cues-late-surfaces**에 따라 장면 시각은 타임라인 큐로 건다.
 
 **5.** (원래 9단계) Read `../critique-video/SKILL.md`. 초안·시트·움직임 검사·비평을 받는다. "고침"이나 "다시 만듦" 구간이 있으면 4단계의 build-video-scenes로 그 구간을 고치고 다시 이 단계를 한다. 모든 구간이 "유지"이고 기술 점검표를 통과할 때까지 반복한다. 최종 렌더 전에 한 번은 맥락 없는 비평을 받는다. **principle-judge-rendered-evidence**를 적용한다.
 

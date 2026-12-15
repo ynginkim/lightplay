@@ -58,6 +58,10 @@ FIXTURE = {
     "audio/vo/raw/en.m4a": FOLLOWUP,
     "edit/build/final/s01.0123abcd4567.mov": FOLLOWUP,
     "edit/build/subs_png/0a1b.png": FOLLOWUP,
+    "edit/build/mix_premaster.wav": FOLLOWUP,
+    "edit/B/build/final/s01.89abcdef0123.mov": FOLLOWUP,
+    "edit/build/mix.wav": KEEP,
+    "edit/B/build/mix.wav": KEEP,
 
     "out/draft1.mp4": DISCARD,
     "out/chk_s02.mp4": DISCARD,

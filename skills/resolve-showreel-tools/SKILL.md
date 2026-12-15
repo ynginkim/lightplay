@@ -43,6 +43,8 @@ python3 $S/new_project.py <프로젝트> --ratio 16:9 --duration 60 [--fonts "Ha
 
 기본 서체 세트 밖의 Google Fonts 한글 서체는 `--fonts`로 더한다(여러 번 쓸 수 있고, 다시 실행해도 유지된다).
 
+편집 영상(edit-video)도 이 명령으로 폴더를 만든다. 길이는 편집 목록이 정하므로 `--duration`은 대략의 값이면 된다. 생기는 `reel/`은 타이틀·카드를 엔진으로 그릴 때만 쓴다. 편집 렌더는 `assets/edit/`를 프로젝트의 `edit/`로 복사해 시작한다(edit-footage의 "구간 렌더").
+
 `reel/scenes.js`는 빈 장면 파일로 생긴다. API 사용 예시는 `reel/_example_scenes.js`에 있다. 예시의 화면을 출발점으로 삼지 말고 콘셉트에서 새로 쓴다.
 
 렌더러 의존성(playwright-core)이 없으면 `new_project.py`가 S 폴더 안에서 `npm install`을 실행한다. 네트워크가 필요하고 설치본 폴더 안에 `node_modules`가 생긴다. 폰트는 로컬에 있으면 복사하고 없으면 내려받는다(모두 SIL OFL).
@@ -87,7 +89,7 @@ python3 $S/new_project.py <프로젝트> --ratio 16:9 --duration 60 [--fonts "Ha
 | 로컬 받아쓰기 엔진 | prepare-footage, critique-video | 아래 "받아쓰기 경로". 무료. 이 skillset에 포함하지 않는다 |
 | `eleven.py stt`(ElevenLabs Scribe) | prepare-footage, `narrate.py --stt`, `qa_check.py --stt` | 유료. 로컬 엔진이 없거나 판정이 나쁠 때 음성 길이·파일 수를 알리고 승인받은 뒤 쓴다 |
 | `music_tools.py analyze` | prepare-video-audio(사용자가 준 음원) | 박·다운비트·히트·에너지 추정. 사용자가 준 가사·구간 타이밍이 정본이다 |
-| `segcache.py`(ffmpeg x264) | edit-footage | 구간 렌더 라이브러리. 프로젝트의 `edit/render.py`가 `sys.path`에 `$S`를 넣고 불러 쓴다. 2분 영상 처음 렌더 약 1.5분, 자막 한 줄 수정 약 13초(M2 Pro) |
+| `segcache.py`(ffmpeg x264), `assets/edit/` | edit-footage | 구간 렌더 라이브러리와 렌더 템플릿. 프로젝트에 복사한 `edit/render.py`가 `$S`의 `segcache.py`·`footage.py`를 불러 쓴다. 2분 영상 처음 렌더 약 1.5분, 자막 한 줄 수정 약 13초(M2 Pro) |
 | `share_copy.py` | deliver-video | 납품 프로필(상영·카톡) 사본. 2패스라 영상 길이에 비례해 걸린다 |
 | 생성형 비디오(Google Flow, 인앱 브라우저) | generate-clips | 사용자 요금제 크레딧. 생성 전 승인. 화면 단계·단가는 `references/generation.md` |
 | 공용 효과음 라이브러리 | prepare-video-audio, deliver-video | `sfx_library.py`가 `--lib`, 환경 변수 `SHOWREEL_SFX_LIBRARY`, `$CLAUDE_PROJECT_DIR/sfx-library` 순으로 찾는다. 셋 다 없으면 위치를 모른다며 멈춘다. 이때는 `sfx_library.py --lib <작업 폴더>/sfx-library find 종이`처럼 하위 명령 앞에 `--lib`를 붙인다 |

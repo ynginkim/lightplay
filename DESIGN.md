@@ -39,8 +39,8 @@ Status: implemented. 구조·설치·정적 흐름은 검증했고 실제 제작
 | leaf | `plan-video` | 요청 읽기·콘셉트·조사·구성·원고 | `SKILL.md:78-124`, `references/brief.md`, `story.md` |
 | leaf | `prepare-video-audio` | 음악 경로 선택·나레이션·효과음·타임라인 | `SKILL.md:126-160`, `references/audio.md` |
 | leaf | `build-video-scenes` | 이미지·스타일 프레임·장면 코드 | `SKILL.md:162-189`, `references/{images,design,engine,techniques}.md` |
-| leaf | `prepare-footage` | 재료 목록·HDR·HEIC·회전 정규화·재료 시트·받아쓰기·생성 클립 맞춤 | 2026-12 편집 영상 두 편, video-creator2 로컬 `edit-footage` 1·2단계 |
-| leaf | `edit-footage` | 편집 목록·점프컷·음악 칸·자막·카드·구간 렌더·편집 믹스 | video-creator2 로컬 `edit-footage` 3~7단계와 `segcache.py` |
+| leaf | `prepare-footage` | 재료 목록·HDR·HEIC·회전 정규화·재료 시트·받아쓰기·생성 클립 맞춤 | 2026-12 편집 영상 두 편, 작업 폴더 로컬 `edit-footage` 1·2단계 |
+| leaf | `edit-footage` | 편집 목록·점프컷·음악 칸·자막·카드·구간 렌더·편집 믹스 | 작업 폴더 로컬 `edit-footage` 3~7단계와 `segcache.py` |
 | leaf | `generate-clips` | 생성형 비디오 경로·사슬 설계·프롬프트·변형 고르기·기록 | 2026-12 릴레이 영상의 Flow 생성 기록 |
 | leaf | `critique-video` | 초안 렌더·시트·움직임 검사·비평 반복 | `SKILL.md:191-209`, `references/qa.md:12-103` |
 | leaf | `deliver-video` | 최종·조각 렌더, 믹스, 마감, 자동 검수, 납품 보고, 정리 | `SKILL.md:211-264`, `references/qa.md:104-194` |
@@ -136,7 +136,7 @@ leaf skill과 principle의 자동 호출은 `false`다.
 | 설치 | PASS(로컬 경로, GitHub 경로) | 임시 Git 폴더에 `npx skills add` 복사 설치, 10개 skill, 두 하네스 경로에서 playbook·참조 130개 열람. 2026-11-26 공개 전환 직후 빈 Git 폴더에서 `npx skills@1.7.4 add ynginkim/lightplay -a claude-code -a codex`로 10개 설치, playbook·엔진 파일 존재, 설치본 `preflight.py` 정상 종료 확인 |
 | CI | PASS(9028c20, a723dde), FAIL(dd967a3) | 골격 커밋은 원본 루트 `SKILL.md`가 남아 설치기가 skill 하나로 설치해 실패. 이후 해소 |
 | 정적 dry-run | 확정 회귀 0, 시나리오 7 전체 분류는 판정 불가 | 별도 판정자 4라운드. 라운드 3에서 발견한 index·HEAD 혼동 회귀를 5f84cc1에서 고쳤다. 라운드 4는 회귀를 찾지 못했으나 보존·질문 분기의 수용 분류를 미확정으로 남겼다. 판정 원문은 내부 기록이라 저장소 밖에 둔다 |
-| 영상 제작으로 넓힘(2026-12-15) | 구조·설치·fixture PASS, 사람 판정 unverified | 재료 일부로 만든 편집 fixture에서 도구를 시험하고 문제 세 가지를 고쳤다. 새 편집 영상을 처음부터 만들지는 않았다 |
+| 영상 제작으로 넓힘(2026-12-15) | 구조·설치·fixture PASS, 사람 판정 unverified | 재료 일부로 만든 편집 fixture에서 도구를 시험하고 문제 세 가지를 고쳤다. 맥락을 분리한 리뷰의 18건을 `test_footage.py`와 렌더 템플릿으로 고쳤다. 새 편집 영상을 처음부터 만들지는 않았다 |
 | 실제 제작·청취 | unverified | 이번 범위에서 실행 금지 |
 
 ## 이름
@@ -193,6 +193,8 @@ mode 이름은 `showreel-mode`로 확정했다(2026-10-24 사용자 결정). 같
 | 생성 경로(Flow 화면·단가) | 2026-12-13 관찰 | 매 실행 화면에서 다시 확인. 다르면 `generation.md`를 고친다 |
 | Gemini API(Veo) 경로 | unverified | 사용자가 키와 비용을 승인한 첫 사례에서 단가·출력 규격 확인 |
 | 생성 클립을 엔진 장면 안에서 재생 | unverified | 엔진 장면에 짧은 영상을 넣고 두 번 렌더해 프레임 차이를 잰다. 그 전에는 장면 사이 구간으로만 쓴다 |
+| 모션 영상에 생성 클립을 잇는 결합(`render.mjs --from --to`, 렌더 템플릿 `--mix`) | unverified | 생성 클립이 든 모션 영상 한 편에서 장면 자리, 이음 프레임, 믹스 시각을 확인 |
+| 편집 도구 검사의 ffmpeg 6.1 결과 | unverified | push 뒤 CI의 `test_footage.py` 결과를 본다 |
 | 다른 OS의 HDR·HEIC 경로 | unverified | Linux에서 ffmpeg zscale 톤매핑과 libheif로 같은 재료 시트를 만들어 macOS 결과와 비교 |
 | 생성물 사용 범위(서비스 약관) | unverified | 공개 배포 영상에서 사용자가 서비스 약관을 확인 |
 | 원본 엔진·과거 메타데이터의 정보 부재 | 프로젝트별 미확인 | Git·보관본·제작노트·장면 설정 또는 사용자 확인으로 원래 값을 확보. 확인하지 못한 정보를 복원 완료로 보고하지 않음 |

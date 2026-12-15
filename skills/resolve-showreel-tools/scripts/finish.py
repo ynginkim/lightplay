@@ -76,6 +76,7 @@ def main():
     cmd += ["-c:v", "copy", *bsf, "-t", f"{vdur:.3f}", "-movflags", "+faststart", str(master)]
     run(cmd)
     outs = [master]
+    peak_cut = {}
     if not a.no_web:
         web = od / f"{a.name}_공유용.mp4"
         cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(master)]
@@ -99,6 +100,7 @@ def main():
                 run(["ffmpeg", "-v", "error", "-y", "-i", str(web), "-i", a.audio, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
                      "-af", f"volume={gain:.2f}dB", "-c:a", "aac", "-b:a", "192k", "-t", f"{vdur:.3f}", "-movflags", "+faststart", str(tmp)])
                 tmp.replace(web)
+            peak_cut[web] = -gain
         outs.append(web)
     pt = a.poster if a.poster is not None else max(0, vdur - 1.5)
     poster = od / f"{a.name}_포스터.jpg"
@@ -133,9 +135,10 @@ def main():
             flags = []
             if v.get("pix_fmt") != "yuv420p" or v.get("color_range") not in ("tv", None):
                 flags.append("색 범위(yuv420p/tv 아님)")
-            if au and I is not None and not (a.lufs - 1.5 <= I <= a.lufs + 1.5):
-                flags.append(f"음량 {I} LUFS(목표 {a.lufs:g})")
-            if au and TP is not None and TP > -0.9:
+            tol = 1.0 + peak_cut.get(f, 0.0)
+            if au and I is not None and not (a.lufs - tol <= I <= a.lufs + tol):
+                flags.append(f"음량 {I} LUFS(목표 {a.lufs:g}±{tol:g})")
+            if au and TP is not None and TP > -1.0:
                 flags.append(f"피크 {TP}dBFS(목표 ≤ -1)")
             if flags:
                 ok = False

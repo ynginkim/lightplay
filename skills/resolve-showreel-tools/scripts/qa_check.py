@@ -10,8 +10,9 @@
   화면     빈 어두운 구간(평균 휘도<12 이고 밝은 요소도 없는 프레임이 0.5초 이상 — 의도한 암전이면 무시),
            섬광(화면 10% 이상이 밝기 0.1 넘게 오르내리는 변화가 1초에 3회 초과), 하얗게 날아간 프레임
   움직임   멈춘 화면 비율·1초 넘는 멈춤·큰 움직임(motion_check.py). 그레인이 있어도 멈춤을 잡는다
-           --edit(촬영본·사진 편집 영상): 이 기준은 모션그래픽용이라 "고칠 것" 대신 "확인할 것"에 적는다.
-           사진·인터뷰 구간의 멈춤은 정상이고, 촬영본 구간이 멈췄으면 재료가 짧거나 구간 길이가 틀린 것이다
+           --edit(촬영본·사진 편집 영상): 멈춘 화면 비율·큰 움직임은 모션그래픽 기준이라 쓰지 않는다. 1초 넘는
+           멈춤만 "확인할 것"에 적는다. 사진·인터뷰 구간의 멈춤은 정상이고, 촬영본 구간이 멈췄으면 재료가 짧거나
+           구간 길이가 틀린 것이다. "사람이 볼 것"도 편집 영상 기준(자막·점프컷·칸 경계)으로 적는다
   나레이션 --stt: 완성 믹스를 Scribe 로 받아써서 줄마다 기대 문장과 비교(음악·효과음에 묻힌 줄을 찾는다).
            한 번 틀린 줄은 STT 의 변덕일 수 있으니 한 번 더 돌려 두 번 다 틀릴 때만 고친다.
   시트     길이에 맞춰 0.5~3초 간격 콘택트 시트(qa/final_sheet*.png)
@@ -148,11 +149,15 @@ def main():
     mm = motion_check.measure(str(vid))
     rep.append(f"- 움직임: 멈춘 화면 {mm['still_ratio'] * 100:.0f}% · 큰 움직임 p90 {mm['p90']:.1f} · 1초 넘는 멈춤 {len(mm['still_runs'])}곳 (마지막 3초 제외)")
     rep.append("  - 초별: " + motion_check.spark(mm["per_second"]))
-    for x in motion_check.verdict(mm):
-        for s0, s1 in mm["still_runs"]:
-            if x.startswith(f"{s0:.1f}~") and motion_check.scene_at(tl_json, s0):
-                x += f" [장면 {motion_check.scene_at(tl_json, s0)}]"
-        (checks if a.edit else issues).append(x)
+    if a.edit:
+        checks += [f"{s0:.1f}~{s1:.1f}s 동안 {s1 - s0:.1f}초 멈춤. 사진·카드·인터뷰 구간이면 정상이다. "
+                   "촬영본 구간이면 재료 길이와 편집 목록의 in·out 을 본다" for s0, s1 in mm["still_runs"]]
+    else:
+        for x in motion_check.verdict(mm):
+            for s0, s1 in mm["still_runs"]:
+                if x.startswith(f"{s0:.1f}~") and motion_check.scene_at(tl_json, s0):
+                    x += f" [장면 {motion_check.scene_at(tl_json, s0)}]"
+            issues.append(x)
 
     # STT
     if a.stt and au and a.timeline:
@@ -183,13 +188,15 @@ def main():
 
     md = [f"# 자동 검수 — {vid.name}", "", *rep, "", "## 고칠 것" if issues else "## 자동 검사 통과", *[f"- [ ] {x}" for x in issues]]
     if checks:
-        md += ["", "## 확인할 것(편집 영상: 사진·인터뷰 구간의 멈춤은 정상. 촬영본 구간이 멈췄으면 재료 길이와 편집 목록을 본다)",
-               *[f"- [ ] {x}" for x in checks]]
-    md += [
-          "", "## 사람이 볼 것(자동 검사로 못 잡음)",
-          "- [ ] 시트에서: 글자 잘림·겹침, 자막과 그래픽 겹침, 빈 화면, 장면 누수, 한글 폰트 대체(기본 고딕), 오탈자·숫자",
-          "- [ ] 첫 3초의 훅, 컷이 음악 히트에 맞는지, 엔드카드·CTA 가 충분히 크고 오래 보이는지",
-          "- [ ] 소리는 Claude 가 들을 수 없다 — 사용자에게 스피커·이어폰으로 들어 봐 달라고 요청"]
+        md += ["", "## 확인할 것(편집 영상)", *[f"- [ ] {x}" for x in checks]]
+    look = ([
+        "- [ ] 시트에서: 자막 잘림·겹침, 자막과 화면 속 글자 겹침, 검은 프레임, 세로 재료의 여백, 오탈자·고유명사",
+        "- [ ] 점프컷이 말을 자르지 않는지, 음악 갈래면 칸 경계가 박에 맞는지, 마지막 카드가 충분히 오래 보이는지"]
+        if a.edit else [
+        "- [ ] 시트에서: 글자 잘림·겹침, 자막과 그래픽 겹침, 빈 화면, 장면 누수, 한글 폰트 대체(기본 고딕), 오탈자·숫자",
+        "- [ ] 첫 3초의 훅, 컷이 음악 히트에 맞는지, 엔드카드·CTA 가 충분히 크고 오래 보이는지"])
+    md += ["", "## 사람이 볼 것(자동 검사로 못 잡음)", *look,
+           "- [ ] 소리는 Claude 가 들을 수 없다 — 사용자에게 스피커·이어폰으로 들어 봐 달라고 요청"]
     (qa / "qa_report.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print("\n".join(md))
     print(f"\n→ {qa / 'qa_report.md'}")

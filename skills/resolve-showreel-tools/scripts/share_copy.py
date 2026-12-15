@@ -10,6 +10,8 @@
   kakao-hevc  더 작게: HEVC 2패스 780k, hvc1 태그, AAC 96k. 2분 1080p 에서 1/10, SSIM 0.972(아이폰·맥·최신 TV)
 
 --audio 를 주면 소리는 그 원본 믹스에서 한 번만 인코딩한다(마스터의 AAC 를 다시 인코딩하면 피크가 오른다).
+AAC 인코딩으로 true peak 가 -1 dBTP 를 넘으면 같은 원본에서 음량만 낮춰 소리를 다시 만든다(영상은 복사, 최대 3번).
+그림은 yuv420p·tv 범위·BT.709 로 실제 변환한다. 색 행렬 태그가 없는 HD 마스터는 BT.709 로 읽는다.
 --kbps 로 영상 비트레이트를 바꿀 수 있다(긴 영상의 카톡용 등). 끝에 크기·비율·음량·피크를, --ssim 이면 마스터
 대비 SSIM 을 표로 보여 준다. 2패스 로그는 출력 파일 옆 .<이름>.pass* 에 두고 끝나면 지운다.
 """
@@ -19,6 +21,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import segcache  # noqa: E402
 
 PROFILES = {
     "screen": {"suffix": "_상영용", "vcodec": "libx264", "kbps": 12000, "abitrate": "256k",
@@ -44,11 +49,18 @@ def duration(path):
                                  path]).stdout)["format"]["duration"])
 
 
+def picture(path):
+    out = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_space,width,height",
+               "-of", "json", path]).stdout
+    v = json.loads(out)["streams"][0]
+    return segcache.sdr_head(v.get("color_space"), v.get("width"), v.get("height")) + segcache.SDR_TAIL
+
+
 def loud(path):
     s = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af", "ebur128=peak=true", "-f",
                         "null", "-"], capture_output=True, text=True).stderr
     s = s[s.rfind("Summary:"):]
-    g = lambda k: (re.search(k + r":\s+(-?[\d.]+)", s) or [None, None])[1]
+    g = lambda k: float(m.group(1)) if (m := re.search(k + r":\s+(-?[\d.]+)", s)) else None
     return g("I"), g("Peak")
 
 
@@ -75,7 +87,7 @@ def main():
         sys.exit("출력 파일이 마스터와 같다")
     kbps = a.kbps or prof["kbps"]
     dur = duration(master)
-    video = ["-c:v", prof["vcodec"], "-b:v", f"{kbps}k", *prof["extra"], *COLOR]
+    video = ["-vf", picture(master), "-c:v", prof["vcodec"], "-b:v", f"{kbps}k", *prof["extra"], *COLOR]
     log = out.with_name(f".{out.stem}.pass")
     if prof["vcodec"] == "libx265":
         p1 = video + ["-x265-params", f"pass=1:stats={log}.log:log-level=error"]
@@ -94,10 +106,25 @@ def main():
     run(cmd)
     for f in out.parent.glob(f".{out.stem}.pass*"):
         f.unlink()
+    source = a.audio or master
+    gain = 0.0
+    for _ in range(3):
+        _, peak = loud(out)
+        if peak is None or peak <= -1.0:
+            break
+        gain += -1.6 - peak
+        tmp = out.with_name(out.stem + ".tmp.mp4")
+        tag = ["-tag:v", "hvc1"] if prof["vcodec"] == "libx265" else []
+        run(["ffmpeg", "-v", "error", "-y", "-i", out, "-i", source, "-map", "0:v:0", "-map", "1:a:0",
+             "-c:v", "copy", *tag, "-af", f"volume={gain:.2f}dB", "-c:a", "aac", "-b:a", prof["abitrate"], "-ar", "48000",
+             "-t", f"{dur:.3f}", "-movflags", "+faststart", tmp])
+        tmp.replace(out)
     size, base = out.stat().st_size, master.stat().st_size
     lufs, peak = loud(out)
     ratio = f"마스터의 1/{base / size:.1f}" if size < base else f"마스터보다 {size / base:.1f}배 큼. 마스터가 이미 이 프로필보다 작다"
     row = f"{out.name}: {size / 1e6:.1f}MB ({ratio}), {kbps}k, I {lufs} LUFS, peak {peak} dBFS"
+    if gain:
+        row += f" (피크를 넘어 소리를 {-gain:.1f}dB 낮춤)"
     if a.ssim:
         row += f", SSIM {ssim(out, master)}"
     print(row)

@@ -19,7 +19,7 @@
 
 **4.** 생성할 칸이 없으면 `skip: 생성 없음`. 있으면 Read `../generate-clips/SKILL.md`. 빈 칸마다 장면 목록을 넘긴다. 생성 전에 경로·모델·예상 크레딧을 알리고 승인받는다. 승인 범위는 그 묶음까지다. 받은 클립은 prepare-footage의 "생성 클립 맞춤"으로 규격을 맞추고 manifest에 넣은 뒤 편집 목록의 빈 칸을 채운다. **principle-judge-rendered-evidence**를 적용한다.
 
-**5.** edit-footage의 "자막과 카드"와 "구간 렌더"로 미리보기를 만든다. 연출을 크게 하는 판이면 plan-video의 "콘셉트"를 먼저 하고 **principle-concept-before-template**를 적용한다. 효과음은 prepare-video-audio의 "편집 영상의 효과음"으로 고른다. 미리보기 렌더 시간을 재서 최종 렌더 예상 시간(`../edit-footage/references/render.md`의 배수)을 이때 알린다.
+**5.** edit-footage의 "자막과 카드"와 "구간 렌더"로 미리보기를 만든다. 연출을 크게 하는 판이면 plan-video의 "콘셉트"를 먼저 하고 **principle-concept-before-template**를 적용한다. 효과음은 prepare-video-audio의 "편집 영상의 효과음"으로 고른다. 말 갈래에 배경음악을 깔면 Read `../prepare-video-audio/SKILL.md`의 음악 경로(op55)로 만들고 편집 목록의 `music`에 적는다. 미리보기 렌더 시간을 재서 최종 렌더 예상 시간(`../edit-footage/references/render.md`의 배수)을 이때 알린다.
 
 **6.** Read `../critique-video/SKILL.md`의 "편집 점검"을 한다. **principle-judge-rendered-evidence**를 적용한다. 고칠 구간이 있으면 5단계로 돌아가 바뀐 구간만 다시 만든다. 모든 구간이 "유지"이면 미리보기를 사용자에게 보낸다. 사용자 피드백은 `playbooks/revise-video.md`의 무효화 표로 범위를 정해 이 단계 안에서 처리한다. **principle-stable-cues-late-surfaces**에 따라 표면(문구, 소리)만 바뀌면 그 구간이나 믹스만 다시 만든다. 사용자가 됐다고 하거나 최종을 요청하면 7단계로 간다. 최종 전에 한 번은 맥락 없는 비평을 받는다.
 

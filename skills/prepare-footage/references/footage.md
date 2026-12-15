@@ -10,9 +10,10 @@
 | HDR(PQ) | `transfer`가 `smpte2084` | 같다 | 사례 없음. 같은 경로로 처리하고 시트로 색을 본다 |
 | 풀레인지 | `pix_fmt`이 `yuvj420p`, `color_range`가 `pc` | 이 재료로 만든 구간을 stream copy로 이으면 스트림 설정이 중간에 바뀌어 필터 그래프가 다시 초기화되고 프레임 번호가 처음부터 다시 센다 | 2026-12 축가 재료 23개 중 3개(화면 녹화, 타임랩스 등). 모든 구간 필터에 `scale=out_range=tv`를 넣어 해결했다 |
 | 색 태그 | JPEG 사진은 transfer·primaries가 비어 있고, Flow 클립은 transfer가 sRGB(`iec61966-2-1`)다 | ffmpeg 8.1은 인코더 옵션 `-color_trc bt709`보다 프레임의 태그를 따른다. 구간마다 태그가 달라 잇기 전 검사가 멈춘다 | 2026-12-15 편집 fixture. 필터 끝에서 `setparams`로 bt709를 적어 해결했다(`segcache.SDR_TAIL`) |
+| 색 행렬 태그 없음 | `color_space`가 비었거나 `unknown`인 영상(manifest의 `color_space`) | ffmpeg는 BT.601로 읽어 `SDR_TAIL`에서 BT.709로 바꾼다. HD 영상이면 색이 조금 달라진다 | 2026-12-15 합성 720p 클립. 태그만 붙인 같은 비트스트림과 프레임 해시가 달랐고, 필터 맨 앞에 `segcache.sdr_head`를 두면 같았다 |
 | 표시 회전 | ffprobe `stream_side_data` `rotation`(−90이면 270) | 크기를 그대로 읽으면 세로 영상을 가로로 배치한다 | 축가 재료 23개 중 8개. ffmpeg는 풀 때 회전을 적용하므로 크기만 바꿔 읽는다 |
 | 가변 fps | `fps`가 29.97·29.99처럼 소수 | 구간 프레임 수가 어긋난다 | 휴대폰 촬영본 대부분. 구간 필터의 `fps=<프로젝트 fps>`로 고정한다 |
-| 촬영일 | `com.apple.quicktime.creationdate`(현지 시각대 포함), 없으면 `creation_time`(UTC) | UTC 값을 현지 날짜로 읽으면 하루가 어긋날 수 있다 | 아이폰 영상은 앞의 것이 있었다 |
+| 촬영일 | `com.apple.quicktime.creationdate`(현지 시각대 포함), 없으면 `creation_time`(UTC) | UTC 값을 현지 날짜로 읽으면 하루가 어긋날 수 있다. 시간대가 다른 문자열을 글자 순으로 정렬하면 순서가 틀린다 | 아이폰 영상은 앞의 것이 있었다. `footage.py`는 시간대를 붙여 적고 그 순간 순서로 정렬한다 |
 | 소리 | 44.1kHz·48kHz, 모노·스테레오가 섞인다 | 구간마다 다르면 잇기가 깨진다 | 구간 오디오를 `pcm_s16le 48000 2ch`로 통일한다(`segcache.AENC_SEG`) |
 
 ## 사진
