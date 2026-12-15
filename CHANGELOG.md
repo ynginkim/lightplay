@@ -46,6 +46,8 @@ Changes are grouped using [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 - `finish.py`가 공유용 사본의 음량 범위를 피크 때문에 낮춘 만큼 넓혀 크게 벗어난 사본을 통과시키던 문제. ±1 LU로 판정하고 낮춘 양은 따로 적는다. `finish.py`·`qa_check.py`·`share_copy.py`가 무음(−inf)에서 멈추던 문제. `qa_check.py`는 무음을 고칠 것으로 올린다.
 - `cleanup.py`가 편집 목록(`edit/**/edl.json`)이 쓰는 음악을 안 쓴 테이크로 분류하던 문제.
 - `eleven.py stt`가 영상 파일을 그대로 올리던 문제와 결과 폴더가 없으면 유료 호출 뒤에 실패하던 문제. 소리만 뽑아(모노 16 kHz, 메타데이터 없음) 올리고 폴더를 먼저 만든다.
+- 덕킹을 켠 편집 믹스에서 말이 음악보다 늦게 처리되면 음악이 중간에 끊기던 문제(ffmpeg 7 이후, 실행마다 다름). `sidechaincompress`의 두 입력을 무음으로 늘이고 덕킹 뒤에 길이를 자른다.
+- 임시 파일을 거쳐 쓴 사본과 manifest가 소유자만 읽을 수 있는 권한(0600)으로 남던 문제. umask에 맞는 권한으로 쓴다.
 
 ### Changed
 - 저장소를 public으로 전환했다(2026-11-26). 비공개 작업 폴더를 인용하는 dry-run 판정 원문(`docs/dryrun/`)을 빼고, 비공개를 전제한 문장을 고쳤다(#15). playwright-core를 1.65.1로 올렸다(#13). GitHub 경로 설치를 확인했다.

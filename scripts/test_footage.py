@@ -65,6 +65,16 @@ def onset(x, level=0.5):
     return int(np.argmax(np.abs(x) > level * np.abs(x).max()))
 
 
+SLOW_SPEECH = """#!{python}
+import os, sys
+a = sys.argv[1:]
+if any("sidechaincompress" in x for x in a):
+    speech = a.index("-i")
+    a[speech:speech] = ["-readrate", "1"]
+os.execv({real!r}, [{real!r}, *a])
+"""
+
+
 def blank_draw(text, style):
     import numpy as np
     return np.zeros((8, 8, 4), dtype="float32")
@@ -309,6 +319,10 @@ class FootageTests(Work):
         norms = {x["norm"] for x in json.loads(man.read_text())["items"]}
         self.assertEqual(len(norms), 2)
         self.assertTrue(all(Path(n).exists() for n in norms))
+        umask = os.umask(0)
+        os.umask(umask)
+        for f in [man, *map(Path, norms)]:
+            self.assertEqual(f.stat().st_mode & 0o777, 0o666 & ~umask, f"{f.name} gets the usual file permissions")
 
     def test_items_sort_by_instant_across_time_zones(self):
         data = {"items": [{"id": "utc09", "date": "2024-07-26T09:00:00+00:00"},
@@ -495,9 +509,9 @@ class TemplateTimingTests(Work):
             (p / "edit/subtitles.json").write_text(json.dumps(cues))
         return p
 
-    def render(self, p, *extra):
+    def render(self, p, *extra, env=None):
         return subprocess.run([sys.executable, str(p / "edit/render.py"), "--scripts", str(S), *extra],
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, env=env)
 
     def test_jump_cuts_land_on_planned_frames_at_any_source_rate(self):
         starts = [k * 0.6667 for k in range(10)]
@@ -540,6 +554,26 @@ class TemplateTimingTests(Work):
         level = lambda f: spectrum[abs(hz - f) < 3].max() / spectrum.max()
         self.assertGreater(level(300), 0.5, "speech survives the mix")
         self.assertGreater(level(220), 0.01, "music survives under the ducked speech")
+
+    def test_ducked_music_lasts_to_the_end_when_the_speech_arrives_late(self):
+        import numpy as np
+        p = self.project("slowspeech", {"fps": 30, "size": [320, 180], "music": {"file": "audio/bgm.wav", "gain_db": -6},
+                                     "segments": [{"id": "s1", "kind": "shot", "src": "media/talk.mp4", "in": 0, "out": 1.5}]})
+        ff("-f", "lavfi", "-i", "color=c=gray:s=320x180:r=30:d=2", "-f", "lavfi", "-i", "sine=f=300:d=2",
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", p / "media/talk.mp4")
+        ff("-f", "lavfi", "-i", "sine=f=220:d=3", "-ac", "2", p / "audio/bgm.wav")
+        shim = self.tmp / "bin/ffmpeg"
+        shim.parent.mkdir()
+        shim.write_text(SLOW_SPEECH.format(python=sys.executable, real=shutil.which("ffmpeg")))
+        shim.chmod(0o755)
+        r = self.render(p, env={**os.environ, "PATH": f"{shim.parent}{os.pathsep}{os.environ['PATH']}"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        x = samples(p / "audio/mix.wav")[-9600:-1440]
+        spectrum = abs(np.fft.rfft(x * np.hanning(len(x))))
+        hz = np.fft.rfftfreq(len(x), 1 / 48000)
+        level = lambda f: spectrum[abs(hz - f) < 6].max() / spectrum.max()
+        self.assertGreater(level(300), 0.5, "speech reaches the end")
+        self.assertGreater(level(220), 0.01, "music reaches the end under the ducked speech")
 
     def test_late_audio_keeps_its_offset_to_the_picture(self):
         p = self.project("late", {"fps": 30, "size": [320, 180], "segments": [

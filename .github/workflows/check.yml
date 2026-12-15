@@ -22,7 +22,6 @@ jobs:
           python3 -m pip install numpy pillow
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y ffmpeg fonts-nanum
-      - run: python3 scripts/diag_duck.py
       - run: python3 scripts/test_music.py
       - run: python3 scripts/test_cleanup.py
       - run: python3 scripts/test_footage.py

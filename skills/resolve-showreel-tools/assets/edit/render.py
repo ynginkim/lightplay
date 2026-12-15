@@ -180,10 +180,12 @@ def mix(cat, edl, segs, counts, fps, lufs, out, sc):
             sys.exit(f"music file not found: {bed}")
         inputs += ["-ss", f"{float(music.get('offset', 0)):.3f}", "-i", bed]
         graph.append(f"[1:a]aresample={RATE},aformat=channel_layouts=stereo,volume={music.get('gain_db', 0)}dB,"
-                     f"adelay=delays={round(float(music.get('start', 0)) * RATE)}S:all=1,{sc.audio_fit(total, fps)}[bed]")
+                     f"adelay=delays={round(float(music.get('start', 0)) * RATE)}S:all=1,apad[bed]")
         if music.get("duck", True):
-            graph += ["[voice]asplit[voice][key]",
+            # sidechaincompress stops when either input ends, and thread timing decides which one ends first.
+            graph += ["[voice]asplit[voice][key]", "[key]apad[key]",
                       "[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[bed]"]
+        graph.append(f"[bed]{sc.audio_fit(total, fps)}[bed]")
         graph.append("[voice][bed]amix=inputs=2:normalize=0:duration=first[mix]")
     else:
         graph.append("[voice]anull[mix]")
